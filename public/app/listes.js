@@ -297,6 +297,12 @@ function qtyMark(i, o = {}) {
   const sid = o.shop && !o.allStores && o.here ? o.here : i.at_store_id;
   const k = o.shop && i.packs && i.packs[sid];
   if (k) return ` <span class="faint fw4" title="À prendre chez ${esc(storeName(sid))}">${k.packs} × ${esc(k.size)}</span>`;
+  // Produit au poids (unité « kg ») : toujours le poids, même pour une quantité de 1.
+  if (i.unit === 'kg') {
+    const p = S.products.find((x) => x.id === i.product_id), sz = p && p.size && (p.size.u === 'g' || p.size.u === 'ml') ? p.size : { n: 1000, u: 'g' };
+    const n = Math.round(i.qty * sz.n);
+    return ` <span class="faint fw4">${n >= 1000 ? `${qtyText(n / 1000)} ${sz.u === 'g' ? 'kg' : 'L'}` : `${n} ${sz.u}`}</span>`;
+  }
   if (i.qty !== 1 && !i.meal_qty) {
     const p = S.products.find((x) => x.id === i.product_id), sz = p && p.size && (p.size.u === 'g' || p.size.u === 'ml') ? p.size : null;
     if (sz && i.qty < 1) return ` <span class="faint fw4">${qtyText(Math.round(i.qty * sz.n))} ${sz.u}</span>`;
