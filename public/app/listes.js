@@ -293,10 +293,13 @@ on('click', 'list-create', async () => {
 // case a cocher, ni prix ni etiquette (magasin en indication si « Tous les magasins »).
 // Liste : quantité réelle (« × 3 »). Mode courses : si le magasin (celui où l'on est, ou le magasin retenu en « Tous les
 // magasins ») vend un autre format que la référence du produit, le nombre d'emballages de ce format (« 1 × 250 g »).
+// Article venu des seuls repas : la quantité des recettes (« 250 g ») remplace le nombre d'emballages arrondi.
+const mealNeed = (i) => (i.meal_qty > 0 && !i.manual_qty && i.need) || null;
 function qtyMark(i, o = {}) {
   const sid = o.shop && !o.allStores && o.here ? o.here : i.at_store_id;
   const k = o.shop && i.packs && i.packs[sid];
   if (k) return ` <span class="faint fw4" title="À prendre chez ${esc(storeName(sid))}">${k.packs} × ${esc(k.size)}</span>`;
+  if (mealNeed(i)) return ` <span class="faint fw4">${esc(mealNeed(i))}</span>`;
   // Produit au poids (unité « kg ») : toujours le poids, même pour une quantité de 1.
   if (i.unit === 'kg') {
     const p = S.products.find((x) => x.id === i.product_id), sz = p && p.size && (p.size.u === 'g' || p.size.u === 'ml') ? p.size : { n: 1000, u: 'g' };
@@ -310,11 +313,13 @@ function qtyMark(i, o = {}) {
   return i.qty !== 1 ? ` <span class="faint fw4">× ${qtyText(i.qty)}</span>` : '';
 }
 function itemRow(i, l, o = {}) {
+  // Besoin des repas sous le nom, sauf s'il est déjà affiché à côté (voir qtyMark).
+  const shown = mealNeed(i) && !qtyMark(i, o).includes('×'), need = shown ? null : i.need;
   const mgr = isManager(), open = l.status !== 'closed', dated = l.type === 'dated';
   const mine = i.suggestion && i.suggested_by === S.me.id;
   const meta = [
     i.from && i.from.length ? `<span>${I('bowl', 's')} ${esc(i.from.length > 1 ? `${i.from[0]} +${i.from.length - 1}` : i.from[0])}</span>` : '',
-    i.need ? `<span>${esc(i.need)}</span>` : '',
+    need ? `<span>${esc(need)}</span>` : '',
     i.note ? `<span>${I('note', 's')} ${esc(i.note)}</span>` : '',
     i.origin === 'recurring' ? `<span>${I('repeat', 's')} récurrent</span>` : '',
     i.origin === 'carried' ? '<span>↪ reporté</span>' : '',
@@ -328,8 +333,8 @@ function itemRow(i, l, o = {}) {
   // Preparation / « A prevoir » : un seul detail sous le nom (suggestion, indisponible, plat, besoin ou note) ; le reste est dans la fiche.
   const one = i.suggestion ? `<span style="color:var(--carrot)">${I('bulb', 's')} ${esc(i.suggested_by_name || '?')}</span>`
     : i.status === 'unavailable' ? `<span>${I('ban', 's')} indisponible</span>`
-    : i.from && i.from.length ? `<span>${I('bowl', 's')} ${esc(i.from.length > 1 ? `${i.from[0]} +${i.from.length - 1}` : i.from[0])}</span>`
-    : i.need ? `<span>${esc(i.need)}</span>` : i.note ? `<span>${I('note', 's')} ${esc(i.note)}</span>` : '';
+    : i.from && i.from.length ? `<span>${I('bowl', 's')} ${esc(i.from.length > 1 ? `${i.from[0]} +${i.from.length - 1}` : i.from[0])}${need ? ` · ${esc(need)}` : ''}</span>`
+    : need ? `<span>${esc(need)}</span>` : i.note ? `<span>${I('note', 's')} ${esc(i.note)}</span>` : '';
   const simple = !o.shop && open;
   const check = o.shop && open && !i.suggestion
     ? `<button class="chk${i.status === 'bought' ? ' on' : ''}" data-a="item-check" data-id="${i.id}" aria-label="Acheté">${I('check')}</button>` : '';
