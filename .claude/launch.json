@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "maquette", "runtimeExecutable": "npx", "runtimeArgs": ["-y", "http-server", "maquette", "-p", "5180", "-c-1", "-s"], "port": 5180 }
+    { "name": "maquette", "runtimeExecutable": "npx", "runtimeArgs": ["-y", "http-server", "maquette", "-p", "5180", "-c-1", "-s"], "port": 5180 },
+    { "name": "essai", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 3101, "env": { "CABAS_DATA_DIR": "C:/Users/thoma/AppData/Local/Temp/claude/C--Users-thoma-ClaudeIA-listes-courses/83ca8da9-c506-4cc7-90fd-cc100d9213fd/scratchpad/data", "CABAS_MAIL": "log", "PORT": "3101" } }
   ]
 }
