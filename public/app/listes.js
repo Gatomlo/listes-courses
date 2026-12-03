@@ -472,7 +472,8 @@ on('click', 'nop-toggle', (el) => { S.q[el.dataset.k] = !S.q[el.dataset.k]; rend
 on('click', 'prep-price', (el) => {
   const i = current.items.find((x) => String(x.id) === el.dataset.id);
   if (!i) return;
-  const sid = i.at_store_id, p = S.products.find((x) => x.id === i.product_id) || {};
+  // Mode courses dans un magasin : le releve est propose pour ce magasin.
+  const sid = (S.route[0] === 'magasin' && Number(S.route[2])) || i.at_store_id, p = S.products.find((x) => x.id === i.product_id) || {};
   sheet(`<h3>${esc(i.name)}</h3><p class="muted">Prix d'un emballage (${esc(i.unit)}) — il servira à l'estimation et à la moyenne.</p>
     <input class="txt big" name="price" inputmode="decimal" placeholder="0,00" data-enter="prep-price-ok" data-id="${i.id}">
     ${activeStores().length > 1 ? `<label class="row line"><span class="grow">Magasin</span><select class="txt w12" name="store_id">${activeStores().map((x) => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<input type="hidden" name="store_id" value="${sid}">`}
@@ -1043,7 +1044,8 @@ on('click', 'item', async (el) => {
     ${amtSize(p) && !i.meal_qty ? `<div class="row"><span class="grow">Ou en ${amtSize(p).u === 'ml' ? 'millilitres' : 'grammes'}<span class="muted block small">1 emballage = ${esc(String(amtSize(p).n).replace('.', ','))} ${amtSize(p).u}</span></span><input class="txt w5 c" name="amt" data-in="qty-amt" inputmode="decimal" value="${qtyText(Math.round(i.qty * amtSize(p).n))}"><span class="muted">${amtSize(p).u}</span></div>` : ''}
     ${!amtSize(p) && !i.meal_qty && !i.suggestion ? `<button class="item click" data-a="go-product" data-pid="${i.product_id}"><span class="grow">Prendre une quantité en grammes ?<span class="muted block small">Indiquez le poids de l'emballage (ex. 1 kg) dans la fiche produit</span></span>${I('chev', 's chev')}</button>` : ''}
     ${i.prices && !i.suggestion ? unitPrices(i) : ''}
-    <button class="item click" data-a="item-more"><span class="grow">Plus de détails<span class="muted block">note, indisponible, récurrent, prix</span></span>${I('down', 's')}</button>
+    ${!i.suggestion ? `<button class="item click" data-a="prep-price" data-id="${i.id}">${I('plus', 's')}<span class="grow">Ajouter un relevé de prix</span>${I('chev', 's chev')}</button>` : ''}
+    <button class="item click" data-a="item-more"><span class="grow">Plus de détails<span class="muted block">note, indisponible, récurrent, promo</span></span>${I('down', 's')}</button>
     <div id="item-more" hidden>
     ${i.prices ? `<p class="muted small">${priceHint(i)}</p>` : ''}${i.promos && i.promos.length ? `<div class="pills">${promoPills(i)}</div>` : ''}
     ${current.type === 'dated' ? `<div class="btn-row" style="margin:8px 0">${btnI('tag', 'Ajouter une promo', `data-a="promo" data-pid="${i.product_id}" data-sid="${i.promos && i.promos[0] ? i.promos[0].store_id : i.at_store_id || ''}"`, 'sec2')}</div>` : ''}
@@ -1055,7 +1057,7 @@ on('click', 'item', async (el) => {
     </div>
     <div class="btn-row" style="margin-top:14px">${btnI('doc', 'Fiche produit', `data-a="go-product" data-pid="${i.product_id}"`)}${mgr ? btnI('trash', 'Retirer', `data-a="item-del" data-id="${i.id}"`, 'sec2 danger-t') : ''}${btnI('check', 'Enregistrer', `data-a="item-save" data-id="${i.id}"`, '')}</div>`);
 });
-on('click', 'item-more', (el) => { const m = document.getElementById('item-more'); if (m) { m.hidden = !m.hidden; el.querySelector('.muted').textContent = m.hidden ? 'note, indisponible, récurrent, prix' : 'masquer'; } });
+on('click', 'item-more', (el) => { const m = document.getElementById('item-more'); if (m) { m.hidden = !m.hidden; el.querySelector('.muted').textContent = m.hidden ? 'note, indisponible, récurrent, promo' : 'masquer'; } });
 // Produit vendu au poids / volume : la quantité peut se dire en g / ml (170 g d'un produit à 1 kg = 0,17).
 const amtSize = (p) => (p && p.size && (p.size.u === 'g' || p.size.u === 'ml') && p.size.n > 0 ? p.size : null);
 const sheetProduct = () => { const el = document.querySelector('.sheet [data-a="item-save"]'); const i = el && current.items.find((x) => String(x.id) === el.dataset.id); return i && S.products.find((x) => x.id === i.product_id); };
