@@ -132,3 +132,19 @@ test('besoin exact des repas : emballages entiers comptés à partir de 210 g, p
   const it2 = (await thomas.get(`${h}/lists/${l.id}`)).data.items.find((i) => i.product_id === p.id);
   assert.equal(it2.packs[co].packs, 2);
 });
+
+test('recette en paquets : 1 paquet reste 1 paquet, quel que soit le format du magasin', async () => {
+  const f = (await thomas.get(h)).data;
+  const [im, co] = f.stores.map((s) => s.id);
+  const p = (await thomas.post(`${h}/products`, { name: 'Gouda', category_id: f.categories[0].id, unit: 'paquet', contenance: '500 g' })).data;
+  await thomas.post(`${h}/products/${p.id}/records`, { store_id: co, price: '3,11' });
+  await thomas.post(`${h}/products/${p.id}/records`, { store_id: im, price: '2,99', cont_n: '300', cont_u: 'g' });
+  const l = (await thomas.post(`${h}/lists`, { date: '2030-08-01', recurring: false })).data;
+  const d = (await thomas.post(`${h}/dishes`, { name: 'Croque', portions: 4, ingredients: [{ product_id: p.id, qty: 1 }] })).data;
+  await thomas.post(`${h}/meals`, { date: '2030-08-02', slot: 'soir', dish_id: d.id, persons: 4, list_id: l.id });
+  const it = (await thomas.get(`${h}/lists/${l.id}`)).data.items.find((i) => i.product_id === p.id);
+  assert.equal(it.qty, 1);
+  assert.equal(it.packs[im].packs, 1);
+  assert.equal(it.prices[im] * it.qty, 299);
+  assert.equal(it.prices[co] * it.qty, 311);
+});
