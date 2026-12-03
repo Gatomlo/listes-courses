@@ -218,7 +218,8 @@ export function productView() {
           ${mgr ? '<div class="row end"><button class="btn" data-a="prod-save">Enregistrer</button></div>' : ''}</div>` })}
       ${acc('p_hist', { icon: `${I('receipt', 's')} `, title: 'Derniers relevés', sum: ` · ${p.records.length}`, def: true,
         body: `${p.records.slice(0, 3).map(recRow).join('') || '<p class="muted">Aucun relevé.</p>'}
-          ${p.records.length > 3 ? `<details class="more"><summary>Historique complet <span class="muted fw4">${p.records.length} relevés</span></summary>${p.records.slice(3).map(recRow).join('')}</details>` : ''}` })}
+          ${p.records.length > 3 ? `<details class="more"><summary>Historique complet <span class="muted fw4">${p.records.length} relevés</span></summary>${p.records.slice(3).map(recRow).join('')}</details>` : ''}
+          <div class="pc-only pad"><button class="btn" data-a="rec-add">${I('plus', 's')} Ajouter un relevé</button></div>` })}
       ${mgr ? `<div class="btn-row wide" style="margin-top:12px">${btnI('merge', 'Fusionner avec…', 'data-a="prod-merge"')}${btnI('trash', 'Supprimer', 'data-a="prod-del"', 'sec2 danger-t')}</div>` : ''}`,
     dock: `<button class="addbar" data-a="rec-add">${I('plus')}<span class="grow">Ajouter un relevé de prix</span></button>`,
   };
