@@ -10,7 +10,7 @@ after(() => server.close());
 test('relevé avec contenance : prix ramené à la contenance du produit', async () => {
   const f = (await thomas.get(h)).data;
   const [im, co] = f.stores.map((s) => s.id);
-  const p = (await thomas.post(`${h}/products`, { name: 'Noix de pécan', category_id: f.categories[0].id, contenance: '100 g' })).data;
+  const p = (await thomas.post(`${h}/products`, { name: 'Noix de pécan', category_id: f.categories[0].id, unit: 'kg', contenance: '100 g' })).data;
   // 100 g à 3,00 € chez IM ; 400 g à 8,00 € chez Colruyt = 2,00 € les 100 g
   await thomas.post(`${h}/products/${p.id}/records`, { store_id: im, price: '3,00' });
   const r = await thomas.post(`${h}/products/${p.id}/records`, { store_id: co, price: '8,00', cont_n: '400', cont_u: 'g' });
@@ -127,7 +127,7 @@ test('besoin exact des repas : emballages entiers comptés à partir de 210 g, p
   assert.equal(it.packs[co].left, '40 g');
   assert.equal(it.prices[co] * it.qty, 300);
   assert.equal(it.best_store_id, co);               // 3,00 € contre 3 x 1,20 € = 3,60 €
-  // + 1 emballage de référence saisi à la main : besoin 310 g -> 2 sachets
+  // + 1 emballage saisi à la main : 1 sachet de plus que les 210 g des repas
   await thomas.patch(`${h}/items/${it.id}`, { qty: 4 });
   const it2 = (await thomas.get(`${h}/lists/${l.id}`)).data.items.find((i) => i.product_id === p.id);
   assert.equal(it2.packs[co].packs, 2);
@@ -147,4 +147,9 @@ test('recette en paquets : 1 paquet reste 1 paquet, quel que soit le format du m
   assert.equal(it.packs[im].packs, 1);
   assert.equal(it.prices[im] * it.qty, 299);
   assert.equal(it.prices[co] * it.qty, 311);
+  // Ajout a la main : chaque unite est un paquet de plus.
+  await thomas.patch(`${h}/items/${it.id}`, { qty: 3 });
+  const it2 = (await thomas.get(`${h}/lists/${l.id}`)).data.items.find((i) => i.product_id === p.id);
+  assert.equal(it2.packs[im].packs, 3);
+  assert.equal(Math.round(it2.prices[im] * it2.qty), 897);
 });
