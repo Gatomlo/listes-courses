@@ -345,11 +345,12 @@ function itemRow(i, l, o = {}) {
       : mine ? `<button class="ib" data-a="item-del" data-id="${i.id}" aria-label="Retirer">${I('x')}</button>` : '')
     : l.type === 'backlog' && open && mgr && toNext && !isTemp(i.id)
       ? `<button class="ib" data-a="item-move" data-hold="item-move-pick" data-id="${i.id}" data-to="${toNext.id}" aria-label="Ajouter à la liste du ${esc(fmtDate(toNext.date))}" title="Ajouter à la liste du ${esc(fmtDate(toNext.date))} (appui long : autre liste)">${I('plus')}</button>`
-    : o.shop && open && mgr && i.status === 'todo' && !isTemp(i.id) ? ''
+    : o.shop && open && i.status === 'todo' && !i.suggestion ? shopPrice(i, o.here || i.at_store_id)
     : o.shop && open && i.status === 'bought' && !isTemp(i.id) ? `<button class="pill click${i.paid != null ? ' p-leaf' : ''}" data-a="item-price" data-id="${i.id}" aria-label="Prix payé : toucher pour le modifier">${(() => { const est = i.prices && i.prices[i.bought_at || i.at_store_id]; return i.paid != null ? esc(eur(i.paid * i.qty)) : est != null ? `≈ ${esc(eur(est * i.qty))}` : `${I('plus', 's')} prix`; })()}</button>`
+    : o.prep && open && i.status !== 'unavailable' && !i.deleted ? prepPrice(i)
     : '';
   // Aucun prix connu dans aucun magasin : petite icône discrète (l'estimation du caddie est moins fiable).
-  const noPrice = open && !i.deleted && !i.suggestion && i.status !== 'unavailable' && i.prices && Object.values(i.prices).every((v) => v == null);
+  const noPrice = !o.prep && !o.shop && open && !i.deleted && !i.suggestion && i.status !== 'unavailable' && i.prices && Object.values(i.prices).every((v) => v == null);
   const tap = open && !i.suggestion;
   const swipe = o.shop && open && mgr && i.status === 'todo' && !i.suggestion && !isTemp(i.id);
   const html = `<div class="item line1${i.suggestion ? ' pending' : ''}${i.status === 'bought' && open ? ' done' : ''}${i.deleted ? ' gone' : ''}" id="it${i.id}">${check}
@@ -436,6 +437,62 @@ function basePanel(l) {
     body: l.base.map((b) => `<div class="item"><span class="grow"><b>${esc(b.name)}</b><span class="muted block">pour ${esc(b.dishes.join(', '))}</span></span><button class="btn sm sec2" data-a="add-item" data-id="${b.product_id}">＋ À acheter</button></div>`).join('') });
 }
 
+// Preparation : cout de la ligne chez le magasin retenu. A defaut, prix d'un autre magasin
+// (nomme sous le montant) ; aucun prix connu = bouton « Prix ? » pour le saisir tout de suite.
+const priceState = (i) => (!i.prices ? 'none' : i.prices[i.at_store_id] != null ? 'ok' : i.prices[i.best_store_id] != null ? 'other' : 'none');
+function prepPrice(i) {
+  const k = priceState(i);
+  if (k === 'ok') return `<span class="lprice${i.paid != null ? ' paid' : ''}">${eur((i.paid != null ? i.paid : i.prices[i.at_store_id]) * i.qty)}</span>`;
+  if (isTemp(i.id)) return '<span class="lprice other">—</span>';
+  const label = `Ajouter le prix de ${i.name} chez ${storeName(i.at_store_id)}`;
+  if (k === 'other') return `<button class="lprice other" data-a="prep-price" data-id="${i.id}" aria-label="${esc(label)}" title="${esc(label)}">≈ ${eur(i.prices[i.best_store_id] * i.qty)}<small>prix ${esc(storeName(i.best_store_id))}</small></button>`;
+  return `<button class="pill click p-carrot" data-a="prep-price" data-id="${i.id}" aria-label="${esc(label)}" title="${esc(label)}">${I('plus', 's')} prix</button>`;
+}
+// Mode courses, article a prendre : prix de la ligne dans ce magasin (« ≈ » = prix d'un autre magasin).
+function shopPrice(i, sid) {
+  const here = i.prices && i.prices[sid], other = i.prices && i.prices[i.best_store_id];
+  if (here != null) return `<span class="lprice">${eur(here * i.qty)}</span>`;
+  return other != null ? `<span class="lprice other" title="Prix chez ${esc(storeName(i.best_store_id))}">≈ ${eur(other * i.qty)}</span>` : '<span class="lprice none">prix ?</span>';
+}
+const toPrice = (l) => l.items.filter((i) => !i.suggestion && i.status !== 'unavailable' && !i.deleted && priceState(i) !== 'ok');
+// Barre d'estimation collante : total (toucher = comparaison des magasins) et articles a completer.
+function estBar(l) {
+  const p = l.pricing;
+  if (!p || !p.stores.length || !l.items.some((i) => !i.suggestion && i.status !== 'unavailable')) return '';
+  const miss = toPrice(l), none = miss.filter((i) => priceState(i) === 'none').length, other = miss.length - none;
+  const only = S.q[`nop${l.id}`] && miss.length;
+  const what = [none ? `${none} sans prix` : '', other ? `${other} au prix d’un autre magasin` : ''].filter(Boolean).join(' · ');
+  return `<div class="estbar">
+    <button class="est-total" data-a="scen"><span class="muted small">Estimation${none ? ' incomplète' : ''}</span><b>≈ ${eur(p.split)}</b>${p.recommendSplit ? `<span class="pill p-leaf">−${eur(p.saving)} à deux magasins</span>` : ''}${I('chev', 's chev')}</button>
+    ${miss.length ? `<button class="est-miss${only ? ' on' : ''}" data-a="nop-toggle" data-k="nop${l.id}" aria-pressed="${!!only}">${I('unknown', 's')}<span class="grow">${what}</span><b>${only ? 'Tout voir' : 'Compléter'}</b></button>`
+      : `<div class="est-ok muted small">${I('check', 's')} Tous les articles ont un prix.</div>`}</div>`;
+}
+on('click', 'nop-toggle', (el) => { S.q[el.dataset.k] = !S.q[el.dataset.k]; render(); });
+// Releve saisi pendant la preparation : ne coche rien et ne note pas de prix paye.
+on('click', 'prep-price', (el) => {
+  const i = current.items.find((x) => String(x.id) === el.dataset.id);
+  if (!i) return;
+  const sid = i.at_store_id, p = S.products.find((x) => x.id === i.product_id) || {};
+  sheet(`<h3>${esc(i.name)}</h3><p class="muted">Prix d'un emballage (${esc(i.unit)}) — il servira à l'estimation et à la moyenne.</p>
+    <input class="txt big" name="price" inputmode="decimal" placeholder="0,00" data-enter="prep-price-ok" data-id="${i.id}">
+    ${activeStores().length > 1 ? `<label class="row line"><span class="grow">Magasin</span><select class="txt w12" name="store_id">${activeStores().map((x) => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<input type="hidden" name="store_id" value="${sid}">`}
+    ${contSold(p.size)}
+    <label class="row line"><input type="checkbox" class="cb" name="promo"><span class="grow">Prix promo (hors moyenne)</span></label>
+    <div class="row end"><button class="btn sec2" data-a="close">Annuler</button><button class="btn" data-a="prep-price-ok" data-id="${i.id}">Enregistrer le prix</button></div>`);
+});
+on('click', 'prep-price-ok', async (el) => {
+  const f = formData(document.querySelector('.sheet'));
+  const i = current.items.find((x) => String(x.id) === el.dataset.id);
+  if (!i || !String(f.price).trim()) return;
+  const r = await attempt(() => post(hp(`/products/${i.product_id}/records`), { store_id: Number(f.store_id), price: f.price, promo: f.promo, cont_n: f.cont_n, cont_u: f.cont_u, source: 'manual' }));
+  if (!r) return;
+  closeSheet(); summary = null;
+  await loadProducts();
+  await refreshList();
+  // Un releve promo n'entre pas dans la moyenne : le dire, sinon l'article semble rester sans prix.
+  toast(f.promo ? 'Relevé promo enregistré (hors moyenne)' : 'Prix enregistré · estimation mise à jour');
+});
+
 // Preparer (liste datee en cours) : suggestions a valider, puis un bloc par magasin retenu
 // (nombre d'articles, sous-total), articles dans l'ordre des rayons du magasin, sans coche.
 // Sous-rayons : intitule sous le rayon (« Autres » pour les articles sans sous-rayon), dans l'ordre du magasin.
@@ -461,7 +518,8 @@ function rowsWithSubs(its, store, rowFn, flat) {
 }
 function prepBody(l) {
   const sugg = l.items.filter((i) => i.suggestion);
-  const rest = l.items.filter((i) => !i.suggestion && i.status !== 'unavailable'), unav = l.items.filter((i) => !i.suggestion && i.status === 'unavailable');
+  const only = S.q[`nop${l.id}`] && toPrice(l).length;
+  const rest = (only ? toPrice(l) : l.items.filter((i) => !i.suggestion && i.status !== 'unavailable')), unav = l.items.filter((i) => !i.suggestion && i.status === 'unavailable');
   const st = (id) => (l.pricing && l.pricing.stores.find((x) => x.id === id)) || null;
   const stores = [...activeStores(), ...[...new Set(rest.map((i) => i.at_store_id))].filter((id) => !activeStores().some((x) => x.id === id)).map((id) => storeById(id) || { id, name: '?', color: 'var(--muted)', categoryOrder: [] })];
   const blocks = stores.map((s) => {
@@ -469,11 +527,11 @@ function prepBody(l) {
     if (!its.length) return '';
     const ord = [...(s.categoryOrder || []), ...categoryOrder()], rank = (i) => { const k = ord.indexOf(i.category_id); return k < 0 ? 1e6 : k; };
     its.sort((a, b) => rank(a) - rank(b) || subRank(a, s) - subRank(b, s) || a.name.localeCompare(b.name, 'fr'));
-    const p = st(s.id);
-    return `<div class="rayon"><span class="dot" style="background:${esc(s.color)}"></span><b style="color:var(--ink)">${esc(s.name)}</b><span class="n">${plural(its.length, 'article')}${p ? ` · ${eur(p.itemsTotal)}` : ''}</span></div>
-      <div class="group">${rowsWithSubs(its, s, (i) => itemRow(i, l), true)}</div>`;
+    const p = st(s.id), none = its.filter((i) => priceState(i) === 'none').length;
+    return `<div class="rayon"><span class="dot" style="background:${esc(s.color)}"></span><b style="color:var(--ink)">${esc(s.name)}</b><span class="n">${plural(its.length, 'article')}${p && !only ? ` · <b class="price" style="color:var(--ink)">≈ ${eur(p.itemsTotal)}</b>` : ''}${none && !only ? ` <span class="pill p-carrot">${none} sans prix</span>` : ''}</span></div>
+      <div class="group">${rowsWithSubs(its, s, (i) => itemRow(i, l, { prep: true }), true)}</div>`;
   }).join('');
-  return `${sugg.length ? `<div class="rayon" style="color:var(--carrot)">${I('bulb', 's')} Suggestions à valider<span class="n">${sugg.length}</span></div><div class="group">${sugg.map((i) => itemRow(i, l)).join('')}</div>` : ''}
+  return `${estBar(l)}${sugg.length ? `<div class="rayon" style="color:var(--carrot)">${I('bulb', 's')} Suggestions à valider<span class="n">${sugg.length}</span></div><div class="group">${sugg.map((i) => itemRow(i, l)).join('')}</div>` : ''}
     ${blocks}
     ${!l.items.length ? `<div class="empty">${I('basket', 'l')}<p>Liste vide. ${isManager() ? 'Ajoutez un article ci-dessous.' : 'Suggérez un article ci-dessous.'}</p></div>` : ''}
     ${unav.length ? `<div class="rayon">Indisponibles<span class="n">${unav.length}</span></div><div class="group">${unav.map((i) => itemRow(i, l)).join('')}</div>` : ''}`;
@@ -499,18 +557,7 @@ on('click', 'cart-toggle', (el) => { S.q[el.dataset.k] = !S.q[el.dataset.k]; ren
 const others = (l) => [...new Set((S.presence || []).filter((u) => u.listId === l.id && u.id !== S.me.id).map((u) => u.name))];
 const presenceLine = (l) => { const o = others(l); return o.length ? `<p class="row small muted" style="margin:0 2px 10px"><span class="avatar" style="--c:var(--plum)">${esc(o[0][0])}</span>${esc(o.join(', '))} ${o.length > 1 ? 'sont' : 'est'} aussi sur cette liste</p>` : ''; };
 
-// Encadre « estimation » : total, ecart avec un seul magasin, barres par magasin (detail en panneau).
-function scenCard(l) {
-  const p = l.pricing;
-  if (!p || !p.stores.length) return '';
-  // Comparaison complete seulement si elle sert (plusieurs magasins et economie >= seuil) ; sinon une ligne.
-  if (!p.recommendSplit) return `<button class="item click" data-a="scen" style="margin-bottom:6px"><span class="grow muted small">Estimation · ${p.stores.length > 1 ? 'un seul magasin suffit' : esc(p.stores[0].name)}</span><b class="price">≈ ${eur(p.split)}</b>${I('chev', 's chev')}</button>`;
-  const max = Math.max(1, ...p.stores.map((x) => x.total));
-  return `<button class="card click" data-a="scen" style="margin-bottom:6px">
-    <div class="row"><span class="grow muted small">Estimation · ${p.recommendSplit ? 'conseil : plusieurs magasins' : 'conseil : un magasin'}</span>${I('chev', 's chev')}</div>
-    <div class="row" style="margin-top:4px"><span class="big price grow">${eur(p.split)}</span>${p.stores.length > 1 && p.saving ? `<span class="pill ${p.recommendSplit ? 'p-leaf' : ''}">${p.saving >= 0 ? '−' : '+'}${eur(Math.abs(p.saving))} vs ${esc((p.stores.find((x) => x.id === p.monoStoreId) || {}).name || '')}</span>` : ''}</div>
-    ${p.stores.map((x) => `<div class="row small" style="margin-top:8px"><span style="width:96px" class="muted">${esc(x.name)}</span><div class="bar grow" style="margin:0"><i style="width:${Math.round((x.total / max) * 100)}%;background:${esc(x.color)}"></i></div><b class="price">${eur(x.total)}</b></div>`).join('')}</button>`;
-}
+// Comparaison des magasins (panneau ouvert depuis la barre d'estimation).
 on('click', 'scen', () => sheet(`<h3>Scénarios comparés</h3>${scenPanel(current)}`));
 
 // Liste datee en cours = « Preparer » (decider quoi, ou, a quel prix) ; le mode courses
@@ -521,7 +568,7 @@ export function listView() {
   const meals = dated && l.meals && l.meals.length ? acc('lc_meals', { icon: I('calendar'), title: 'Repas couverts', sum: ` · ${l.meals.length}`, def: 'closed', body: `<div class="hscroll">${l.meals.map((m) => `<button class="card click" style="width:150px;padding:12px" data-a="meal-open" data-id="${m.id}" data-date="${m.date}"><span class="muted small">${esc(fmtDate(m.date, { weekday: 'short', day: 'numeric' }))} · ${SLOT[m.slot]}</span><div style="font-weight:650;line-height:1.25;margin-top:2px">${esc(m.dish)}</div></button>`).join('')}</div>` }) : '';
   const body = !open ? `${ticketsBox(l.tickets, l.id)}${closedBody(l)}` : `${presenceLine(l)}${closeBanner(l)}${ticketsBox(l.tickets, l.id)}<div class="split"><div>
       ${dated ? prepBody(l) : itemsBody(l, l.items, categoryOrder())}</div>
-      <div class="side">${dated ? scenCard(l) : ''}${meals}${dated ? basePanel(l) : ''}</div></div>`;
+      <div class="side">${meals}${dated ? basePanel(l) : ''}</div></div>`;
   const shopLbl = l.status === 'shopping' ? 'Reprendre les courses' : 'Partir faire les courses';
   return {
     title: !dated ? 'À prévoir' : open ? 'Préparer' : shortTitle(l), back: '#/listes',
