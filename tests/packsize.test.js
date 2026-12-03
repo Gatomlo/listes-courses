@@ -153,3 +153,22 @@ test('recette en paquets : 1 paquet reste 1 paquet, quel que soit le format du m
   assert.equal(it2.packs[im].packs, 3);
   assert.equal(Math.round(it2.prices[im] * it2.qty), 897);
 });
+
+test('ajout dans une unité choisie : converti en emballages, compté au poids, reporté', async () => {
+  const f = (await thomas.get(h)).data;
+  const im = f.stores[0].id;
+  const p = (await thomas.post(`${h}/products`, { name: 'Emmental', category_id: f.categories[0].id, unit: 'paquet', contenance: '500 g' })).data;
+  await thomas.post(`${h}/products/${p.id}/records`, { store_id: im, price: '4,00', cont_n: '250', cont_u: 'g' });
+  const l = (await thomas.post(`${h}/lists`, { date: '2030-09-01', recurring: false })).data;
+  const get = async () => (await thomas.get(`${h}/lists/${l.id}`)).data.items.find((i) => i.product_id === p.id);
+  await thomas.post(`${h}/lists/${l.id}/items`, { product_id: p.id, qty: 1, in_unit: 'kg' });
+  let it = await get();
+  assert.equal(it.qty, 2);                 // 1 kg = 2 emballages de référence
+  assert.equal(it.qty_unit, 'g');
+  assert.equal(it.packs[im].packs, 4);     // 1 kg en paquets de 250 g
+  await thomas.patch(`${h}/items/${it.id}`, { qty: 3, in_unit: '' });
+  it = await get();
+  assert.equal(it.qty_unit, null);
+  assert.equal(it.packs[im].packs, 3);     // 3 paquets
+  assert.equal((await thomas.post(`${h}/lists/${l.id}/items`, { product_id: p.id, qty: 2, in_unit: 'pc' })).status, 400);
+});

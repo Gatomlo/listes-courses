@@ -59,7 +59,9 @@ async function runOps(ops, local) {
   }
 }
 const itemUpdate = (i, fields) => runOps([newOp({ type: 'item.update', item_id: i.id, fields })], () => {
-  Object.assign(i, fields, fields.store_id !== undefined ? { manual_store: !!fields.store_id, at_store_id: fields.store_id || i.best_store_id || i.at_store_id } : {});
+  const { in_unit, ...rest } = fields, p = in_unit !== undefined && S.products.find((x) => x.id === i.product_id);
+  if (p) { i.qty_unit = baseUnit(in_unit); if (in_unit) rest.qty = toPacks(p, rest.qty, in_unit); }
+  Object.assign(i, rest, fields.store_id !== undefined ? { manual_store: !!fields.store_id, at_store_id: fields.store_id || i.best_store_id || i.at_store_id } : {});
   if (fields.status) { i.bought_store_id = fields.status === 'bought' ? (fields.bought_store_id || i.bought_store_id || null) : null; i.bought_at = fields.status === 'bought' ? (i.bought_store_id || i.at_store_id) : null; }
 });
 
@@ -168,7 +170,7 @@ function aheadRows() {
 // « À prévoir » : pastilles + champ d'ajout rapide (plusieurs articles possibles : « lait, 2 beurre »).
 function backlogBox() {
   const b = summary.backlog, items = backlogList ? backlogList.items.filter((i) => !i.suggestion && i.status !== 'bought') : [];
-  return box('À prévoir', `<a href="#/listes/${b.id}">Voir</a>`, `${items.length ? `<div class="pills">${items.slice(0, 14).map((i) => `<span class="pill">${esc(i.name)}${i.qty !== 1 ? ` × ${qtyText(i.qty)}` : ''}</span>`).join('')}${items.length > 14 ? `<span class="pill">+${items.length - 14}</span>` : ''}</div>` : `<p class="muted small" style="margin:0">Rien pour l’instant.</p>`}
+  return box('À prévoir', `<a href="#/listes/${b.id}">Voir</a>`, `${items.length ? `<div class="pills">${items.slice(0, 14).map((i) => `<span class="pill">${esc(i.name)}${amountLabel(i) ? ` ${esc(amountLabel(i))}` : i.qty !== 1 ? ` × ${qtyText(i.qty)}` : ''}</span>`).join('')}${items.length > 14 ? `<span class="pill">+${items.length - 14}</span>` : ''}</div>` : `<p class="muted small" style="margin:0">Rien pour l’instant.</p>`}
     <div class="row" style="margin-top:10px"><input class="txt grow" id="ap-q" placeholder="Ajouter : lait, 2 beurre, œufs…" autocomplete="off" data-enter="ap-add">${micButton('ap-q')}<button class="btn sm" data-a="ap-add" aria-label="Ajouter">${I('plus', 's')}</button></div>
     ${habits.length ? `<div class="muted small" style="margin:12px 2px 6px">Peut-être à racheter</div><div class="pills">${habits.map((x) => `<button class="pill click" data-a="habit-add" data-pid="${x.product_id}" title="Acheté tous les ${x.every_days} jours environ, dernière fois le ${esc(fmtDate(x.last_date))}">${I('plus', 's')} ${esc(x.name)}</button>`).join('')}</div>` : ''}`, 'backlog-c');
 }
@@ -294,12 +296,52 @@ on('click', 'list-create', async () => {
 // Liste : quantité réelle (« × 3 »). Mode courses : si le magasin (celui où l'on est, ou le magasin retenu en « Tous les
 // magasins ») vend un autre format que la référence du produit, le nombre d'emballages de ce format (« 1 × 250 g »).
 // Article venu des seuls repas : la quantité des recettes (« 250 g ») remplace le nombre d'emballages arrondi.
+// ---------- Unites de saisie : l'emballage du produit, et les mesures que sa fiche permet ----------
+const unitChoices = (p) => {
+  const s = p && p.size, out = [['', p ? p.unit : '']];
+  if (!s || !(s.n > 0)) return out;
+  const single = ['pièce', 'tête', 'botte'].includes(p.unit), weight = s.u === 'g' || s.u === 'ml';
+  if (s.u === 'g') out.push(['g', 'g'], ...(p.unit === 'kg' ? [] : [['kg', 'kg']]));
+  if (s.u === 'ml') out.push(['ml', 'ml'], ['l', 'L']);
+  if (!single && ((s.u === 'pc' && s.n > 1) || (weight && p.piece_qty > 0))) out.push(['pc', 'pièce']);
+  return out;
+};
+// Combien d'unite `u` dans un emballage de reference.
+const perPack = (p, u) => {
+  const s = p.size;
+  if (!u) return 1;
+  if (u === 'pc') return s.u === 'pc' ? s.n : s.n / p.piece_qty;
+  return s.n / (u === 'kg' || u === 'l' ? 1000 : 1);
+};
+const toPacks = (p, amount, u) => Math.round((amount / perPack(p, u)) * 10000) / 10000;
+const fromPacks = (p, qty, u) => Math.round(qty * perPack(p, u) * 100) / 100;
+const baseUnit = (u) => (u === 'kg' ? 'g' : u === 'l' ? 'ml' : u || null);
+// Quantite saisie en mesure : « 300 g », « 1,5 kg », « 4 pièces » (null = comptee en emballages).
+function amountLabel(i) {
+  const p = i.qty_unit && S.products.find((x) => x.id === i.product_id);
+  if (!p || !p.size || (i.qty_unit === 'pc' && p.size.u !== 'pc' && !(p.piece_qty > 0))) return null;
+  const n = fromPacks(p, i.qty, i.qty_unit);
+  if (i.qty_unit === 'pc') return `${qtyText(Math.round(n * 10) / 10)} pièce${n > 1 ? 's' : ''}`;
+  return n >= 1000 ? `${qtyText(Math.round(n) / 1000)} ${i.qty_unit === 'g' ? 'kg' : 'L'}` : `${qtyText(Math.round(n))} ${i.qty_unit}`;
+}
+const unitChips = (p, cur) => `<div class="chips units" data-pid="${p.id}" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${unitChoices(p).map(([v, label]) => `<button class="chip${v === cur ? ' on' : ''}" data-a="unit-pick" data-u="${v}" aria-pressed="${v === cur}">${esc(label)}</button>`).join('')}<input type="hidden" name="in_unit" value="${cur}"></div>`;
+// Changer d'unite convertit la quantite affichee (1 paquet -> 500 g).
+on('click', 'unit-pick', (el) => {
+  const box = el.closest('.units'), p = S.products.find((x) => x.id === Number(box.dataset.pid));
+  const hid = box.querySelector('[name=in_unit]'), input = document.querySelector('.sheet [name=qty]');
+  const v = Number(String(input.value).replace(',', '.')) || 1;
+  input.value = qtyText(fromPacks(p, toPacks(p, v, hid.value), el.dataset.u));
+  hid.value = el.dataset.u;
+  box.querySelectorAll('.chip').forEach((c) => { c.classList.toggle('on', c === el); c.setAttribute('aria-pressed', c === el); });
+});
+
 const mealNeed = (i) => (i.meal_qty > 0 && !i.manual_qty && i.need) || null;
 function qtyMark(i, o = {}) {
   const sid = o.shop && !o.allStores && o.here ? o.here : i.at_store_id;
   const k = o.shop && i.packs && i.packs[sid];
   if (k) return ` <span class="faint fw4" title="À prendre chez ${esc(storeName(sid))}">${k.packs} × ${esc(k.size)}</span>`;
   if (mealNeed(i)) return ` <span class="faint fw4">${esc(mealNeed(i))}</span>`;
+  if (amountLabel(i) && !i.meal_qty) return ` <span class="faint fw4">${esc(amountLabel(i))}</span>`;
   // Produit au poids (unité « kg ») : toujours le poids, même pour une quantité de 1.
   if (i.unit === 'kg') {
     const p = S.products.find((x) => x.id === i.product_id), sz = p && p.size && (p.size.u === 'g' || p.size.u === 'ml') ? p.size : { n: 1000, u: 'g' };
@@ -854,7 +896,7 @@ function matches(q) {
 }
 const addSheet = () => sheet(`<h3>${isManager() ? 'Ajouter un article' : 'Suggérer un article'}</h3>
   <div class="addbox"><div class="row"><input class="txt grow" id="add-q" autocomplete="off" autofocus placeholder="Rechercher un produit ou en saisir plusieurs : lait, 2 beurre…" data-in="add-q" data-enter="add-first">${micButton('add-q')}</div><div id="add-ac"></div></div>
-  <div class="row" style="margin-top:10px"><span class="grow">Quantité</span><button class="btn sm sec2" data-a="qty" data-d="-1" aria-label="Moins">−</button><input class="txt w5 c" name="qty" inputmode="decimal" value="1"><button class="btn sm sec2" data-a="qty" data-d="1" aria-label="Plus">＋</button></div>`);
+  <div class="row" style="margin-top:10px"><span class="grow">Quantité</span><button class="btn sm sec2" data-a="qty" data-d="-1" aria-label="Moins">−</button><input class="txt w5 c" name="qty" inputmode="decimal" value="1"><button class="btn sm sec2" data-a="qty" data-d="1" aria-label="Plus">＋</button></div><div id="add-pick"></div>`);
 // Liste datee passee et non cloturee : demander s'il faut la cloturer (nouvelle liste) ou continuer dessus.
 // Resout { list_id } (nouvelle liste), {} (continuer) ou null (annule / echec).
 const pastOkGet = (id) => { try { return (JSON.parse(localStorage.getItem('cabas-past-ok') || '[]')).includes(id); } catch { return false; } };
@@ -892,6 +934,8 @@ on('click', 'add-open', async () => {
   addSheet();
 });
 on('input', 'add-q', (el) => {
+  const pick = document.getElementById('add-pick');
+  if (pick) pick.innerHTML = '';
   const q = el.value.trim(), ms = q.includes(',') ? [] : matches(q);
   if (q.includes(',')) { const n = q.split(',').filter((x) => x.trim()).length; document.getElementById('add-ac').innerHTML = `<div class="ac"><button data-a="add-first"><b>Ajouter ${n} article${n > 1 ? 's' : ''}</b></button></div>`; return; }
   document.getElementById('add-ac').innerHTML = q ? `<div class="ac">${ms.map((p) => `<button data-a="add-item" data-id="${p.id}"><span class="grow">${esc(p.name)}</span><span class="muted">${esc(catName(p.category_id))}</span></button>`).join('')}
@@ -903,26 +947,39 @@ const wantedQty = () => {
   const v = el ? Number(String(el.value).replace(',', '.')) : newQty;
   return v > 0 ? v : 1;
 };
-async function addItem(product_id, qty = wantedQty()) {
+async function addItem(product_id, amount = wantedQty(), inUnit = '') {
   const p = S.products.find((x) => x.id === product_id) || { name: '?' };
-  await runOps([newOp({ type: 'item.add', list_id: current.id, product_id, qty })], (l) => {
+  const qty = inUnit ? toPacks(p, amount, inUnit) : amount;
+  await runOps([newOp({ type: 'item.add', list_id: current.id, product_id, qty: amount, in_unit: inUnit || undefined })], (l) => {
     const ex = isManager() && l.items.find((i) => i.product_id === product_id && !i.suggestion);
-    if (ex) { ex.qty += qty; return; }
+    if (ex) { ex.qty += qty; ex.qty_unit = ex.qty_unit || baseUnit(inUnit); return; }
     const sid = p.best_store_id || (activeStores()[0] || {}).id;
-    l.items.push({ id: `tmp-${Date.now()}`, product_id, name: p.name, category_id: p.category_id, unit: p.unit, qty, origin: 'manual', status: 'todo',
+    l.items.push({ id: `tmp-${Date.now()}`, product_id, name: p.name, category_id: p.category_id, unit: p.unit, qty, qty_unit: baseUnit(inUnit), origin: 'manual', status: 'todo',
       suggestion: isManager() ? null : 'pending', suggested_by: S.me.id, suggested_by_name: S.me.name, prices: {}, promos: [], at_store_id: sid, best_store_id: sid });
   });
   toast(isManager() ? `${p.name} ajouté` : 'Suggestion envoyée au gestionnaire');
   const q = document.getElementById('add-q');
-  if (q) { q.value = ''; document.getElementById('add-ac').innerHTML = ''; document.querySelector('.sheet [name=qty]').value = '1'; q.focus(); }
+  if (q) { q.value = ''; document.getElementById('add-ac').innerHTML = ''; document.getElementById('add-pick').innerHTML = ''; document.querySelector('.sheet [name=qty]').value = '1'; q.focus(); }
 }
-on('click', 'add-item', (el) => addItem(Number(el.dataset.id)));
+// Produit qui permet plusieurs unites : choisir l'unite avant d'ajouter ; sinon ajout direct.
+function pickProduct(id) {
+  const p = S.products.find((x) => x.id === id), ac = document.getElementById('add-pick');
+  if (!ac || !p || unitChoices(p).length < 2) { addItem(id); return; }
+  document.getElementById('add-q').value = p.name;
+  document.getElementById('add-ac').innerHTML = '';
+  ac.innerHTML = `<div style="margin-top:8px"><b>${esc(p.name)}</b><span class="muted small"> · quantité en</span>${unitChips(p, '')}
+    <button class="btn full" data-a="add-picked" data-id="${p.id}" style="margin-top:8px">${I('plus', 's')} Ajouter</button></div>`;
+}
+on('click', 'add-item', (el) => pickProduct(Number(el.dataset.id)));
+on('click', 'add-picked', (el) => addItem(Number(el.dataset.id), wantedQty(), (document.querySelector('.sheet [name=in_unit]') || {}).value || ''));
 on('click', 'add-first', () => {
   const q = document.getElementById('add-q').value.trim();
   // Plusieurs articles d'un coup (virgules) : apercu puis ajout.
   if (q.includes(',') || looksFree(q)) { closeSheet(); multiAdd(current.id, q, () => refreshList()); return; }
+  const picked = document.querySelector('.sheet [data-a="add-picked"]');
+  if (picked) { picked.click(); return; }
   const ms = matches(q);
-  if (ms.length) addItem(ms[0].id); else if (q) document.querySelector('[data-a=add-new]')?.click();
+  if (ms.length) pickProduct(ms[0].id); else if (q) document.querySelector('[data-a=add-new]')?.click();
 });
 on('click', 'add-new', () => {
   newQty = wantedQty();
@@ -972,7 +1029,7 @@ on('click', 'item-check', async (el) => {
 on('click', 'shop-del', async (el) => {
   const i = current.items.find((x) => String(x.id) === el.dataset.id);
   if (!i || isTemp(i.id)) return;
-  const back = { product_id: i.product_id, qty: i.manual_qty || i.qty, name: i.name };
+  const back = { product_id: i.product_id, qty: i.manual_qty || i.qty, qty_unit: i.qty_unit, name: i.name };
   await runOps([newOp({ type: 'item.remove', item_id: i.id })], (l) => { l.items = l.items.filter((x) => x.id !== i.id); });
   lastRemoved = back;
   toast(`${i.name} retiré de la liste`, false, { label: 'Annuler', a: 'shop-del-undo' });
@@ -982,7 +1039,7 @@ on('click', 'shop-del-undo', async () => {
   document.querySelector('.toast')?.remove();
   if (!lastRemoved) return;
   const b = lastRemoved; lastRemoved = null;
-  await runOps([newOp({ type: 'item.add', list_id: current.id, product_id: b.product_id, qty: b.qty })], () => {});
+  await runOps([newOp({ type: 'item.add', list_id: current.id, product_id: b.product_id, qty: b.qty, qty_unit: b.qty_unit })], () => {});
   toast(`${b.name} remis dans la liste`);
 });
 on('click', 'item-price', (el) => {
@@ -1022,7 +1079,7 @@ on('click', 'item-del', async (el) => {
   closeSheet(); refreshList(l);
   if (!i || i.suggestion) { toast('Article retiré'); return; }
   toastUndo(`${i.name} retiré`, async () => {
-    await attempt(() => post(hp(`/lists/${listId}/items`), { product_id: i.product_id, qty: i.manual_qty || i.qty, note: i.note }));
+    await attempt(() => post(hp(`/lists/${listId}/items`), { product_id: i.product_id, qty: i.manual_qty || i.qty, qty_unit: i.qty_unit, note: i.note }));
     if (current && current.id === listId) await refreshList(); else render();
     toast(`${i.name} remis dans la liste`);
   });
@@ -1036,13 +1093,15 @@ on('click', 'item', async (el) => {
   if (!summary) await loadSummary().catch(() => {});
   const others = summary ? [summary.backlog, ...summary.upcoming].filter((x) => x.id !== current.id) : [];
   const p = S.products.find((x) => x.id === i.product_id) || {};
+  const units = !i.meal_qty && unitChoices(p).length > 1;
+  const unitNow = units && unitChoices(p).some(([v]) => v === i.qty_unit) ? i.qty_unit : '';
   sheet(`<h3>${esc(i.name)}</h3><p class="muted">${esc(catName(i.category_id))} · ${esc(i.unit)}</p>
     ${i.suggestion ? `<p class="muted">Suggéré par ${esc(i.suggested_by_name || '?')}</p>` : ''}
     ${current.type === 'dated' && current.status !== 'closed' && !i.suggestion && i.at_store_id ? `<div class="row line"><span class="grow"><b>Magasin</b><span class="muted block">${i.prices && i.prices[i.at_store_id] != null ? `≈ ${eur(i.prices[i.at_store_id] * i.qty)}` : 'prix inconnu'} · touchez pour changer</span></span>${storeButton(i)}</div>` : ''}
     ${i.manual_store ? `<div class="row line"><span class="grow">Magasin choisi : <b>${esc(storeName(i.at_store_id))}</b>${i.best_store_id ? ` (conseil : ${esc(storeName(i.best_store_id))})` : ''}</span><button class="btn sm sec2" data-a="store-advice" data-id="${i.id}">Revenir au conseil</button></div>` : ''}
-    <div class="row"><span class="grow">Quantité</span><button class="btn sm sec2" data-a="qty" data-d="-1">−</button><input class="txt w5 c" name="qty" data-in="qty-pack" inputmode="decimal" value="${qtyText(i.qty)}"><button class="btn sm sec2" data-a="qty" data-d="1">＋</button></div>
-    ${amtSize(p) && !i.meal_qty ? `<div class="row"><span class="grow">Ou en ${amtSize(p).u === 'ml' ? 'millilitres' : 'grammes'}<span class="muted block small">1 emballage = ${esc(String(amtSize(p).n).replace('.', ','))} ${amtSize(p).u}</span></span><input class="txt w5 c" name="amt" data-in="qty-amt" inputmode="decimal" value="${qtyText(Math.round(i.qty * amtSize(p).n))}"><span class="muted">${amtSize(p).u}</span></div>` : ''}
-    ${!amtSize(p) && !i.meal_qty && !i.suggestion ? `<button class="item click" data-a="go-product" data-pid="${i.product_id}"><span class="grow">Prendre une quantité en grammes ?<span class="muted block small">Indiquez le poids de l'emballage (ex. 1 kg) dans la fiche produit</span></span>${I('chev', 's chev')}</button>` : ''}
+    <div class="row"><span class="grow">Quantité</span><button class="btn sm sec2" data-a="qty" data-d="-1">−</button><input class="txt w5 c" name="qty" inputmode="decimal" value="${qtyText(unitNow ? fromPacks(p, i.qty, unitNow) : i.qty)}"><button class="btn sm sec2" data-a="qty" data-d="1">＋</button></div>
+    ${units ? unitChips(p, unitNow) : ''}
+    ${!p.size && !i.meal_qty && !i.suggestion ? `<button class="item click" data-a="go-product" data-pid="${i.product_id}"><span class="grow">Prendre une quantité en grammes ?<span class="muted block small">Indiquez le poids de l'emballage (ex. 1 kg) dans la fiche produit</span></span>${I('chev', 's chev')}</button>` : ''}
     ${i.prices && !i.suggestion ? unitPrices(i) : ''}
     ${!i.suggestion ? `<button class="item click" data-a="prep-price" data-id="${i.id}">${I('plus', 's')}<span class="grow">Ajouter un relevé de prix</span>${I('chev', 's chev')}</button>` : ''}
     <button class="item click" data-a="item-more"><span class="grow">Plus de détails<span class="muted block">note, indisponible, récurrent, promo</span></span>${I('down', 's')}</button>
@@ -1058,29 +1117,21 @@ on('click', 'item', async (el) => {
     <div class="btn-row" style="margin-top:14px">${btnI('doc', 'Fiche produit', `data-a="go-product" data-pid="${i.product_id}"`)}${mgr ? btnI('trash', 'Retirer', `data-a="item-del" data-id="${i.id}"`, 'sec2 danger-t') : ''}${btnI('check', 'Enregistrer', `data-a="item-save" data-id="${i.id}"`, '')}</div>`);
 });
 on('click', 'item-more', (el) => { const m = document.getElementById('item-more'); if (m) { m.hidden = !m.hidden; el.querySelector('.muted').textContent = m.hidden ? 'note, indisponible, récurrent, promo' : 'masquer'; } });
-// Produit vendu au poids / volume : la quantité peut se dire en g / ml (170 g d'un produit à 1 kg = 0,17).
-const amtSize = (p) => (p && p.size && (p.size.u === 'g' || p.size.u === 'ml') && p.size.n > 0 ? p.size : null);
-const sheetProduct = () => { const el = document.querySelector('.sheet [data-a="item-save"]'); const i = el && current.items.find((x) => String(x.id) === el.dataset.id); return i && S.products.find((x) => x.id === i.product_id); };
-const syncAmt = () => {
-  const sz = amtSize(sheetProduct()), a = document.querySelector('.sheet [name=amt]'), q = document.querySelector('.sheet [name=qty]');
-  if (sz && a && q) a.value = qtyText(Math.round((Number(String(q.value).replace(',', '.')) || 0) * sz.n));
-};
-on('input', 'qty-amt', (el) => {
-  const sz = amtSize(sheetProduct()), q = document.querySelector('.sheet [name=qty]');
-  const g = Number(String(el.value).replace(',', '.'));
-  if (sz && q && g > 0) q.value = qtyText(Math.round((g / sz.n) * 100) / 100);
-});
-on('input', 'qty-pack', () => syncAmt());
 on('click', 'qty', (el) => {
   const input = document.querySelector('.sheet [name=qty]');
-  const v = Number(String(input.value).replace(',', '.')) || 0;
-  input.value = qtyText(Math.round(Math.max(v > 1 ? 1 : v || 1, v + Number(el.dataset.d)) * 100) / 100); syncAmt();
+  const u = (document.querySelector('.sheet [name=in_unit]') || {}).value || '';
+  const v = Number(String(input.value).replace(',', '.')) || 0, d = Number(el.dataset.d);
+  const step = u === 'g' || u === 'ml' ? 50 : u === 'kg' || u === 'l' ? 0.1 : 1;
+  const min = u && u !== 'pc' ? step : v > 1 ? 1 : v || 1;
+  input.value = qtyText(Math.round(Math.max(min, v + d * step) * 100) / 100);
 });
 on('click', 'item-save', async (el) => {
   const f = formData(document.querySelector('.sheet'));
   const i = current.items.find((x) => String(x.id) === el.dataset.id);
   const qty = Number(String(f.qty).replace(',', '.'));
-  const body = { qty: qty > 0 ? qty : i.qty, note: f.note.trim() || null };
+  const body = { note: f.note.trim() || null };
+  // La quantite n'est envoyee que si la saisie est valable ; avec son unite quand la fiche en propose.
+  if (qty > 0) Object.assign(body, { qty }, f.in_unit !== undefined ? { in_unit: f.in_unit } : {});
   if (f.unavailable !== undefined && i.status !== 'bought') body.status = f.unavailable ? 'unavailable' : 'todo';
   closeSheet();
   itemUpdate(i, body);
@@ -1165,7 +1216,7 @@ function closeListSheet() {
   const opts = (i) => `<select class="txt w12" data-fate="${i.id}">${next ? `<option value="next">Liste du ${esc(fmtDate(next.date))}</option>` : ''}<option value="backlog">À prévoir</option><option value="drop">Abandonner</option></select>`;
   sheet(`<h3>Clôturer la liste</h3>
     ${left.length ? `<p class="muted">${left.length} article${left.length > 1 ? 's' : ''} non acheté${left.length > 1 ? 's' : ''}. Où ${left.length > 1 ? 'les' : 'le'} reporter ?</p>
-    ${left.map((i) => `<div class="row line"><span class="grow">${qtyText(i.qty)} × ${esc(i.name)}</span>${opts(i)}</div>`).join('')}` : '<p class="muted">Tout a été acheté : la liste passe dans l’historique.</p>'}
+    ${left.map((i) => `<div class="row line"><span class="grow">${amountLabel(i) ? esc(amountLabel(i)) : `${qtyText(i.qty)} ×`} ${esc(i.name)}</span>${opts(i)}</div>`).join('')}` : '<p class="muted">Tout a été acheté : la liste passe dans l’historique.</p>'}
     ${current.items.some((i) => i.suggestion) ? '<p class="muted small">Les suggestions en attente seront abandonnées.</p>' : ''}
     <div class="row end"><button class="btn sec2" data-a="close">Annuler</button><button class="btn" data-a="list-close-ok">Clôturer</button></div>`);
 }
