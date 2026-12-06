@@ -475,7 +475,8 @@ A['shop-end'] = (el) => {
       ${isM() ? opt('closenow', 'check', 'Reporter et clôturer') : ''}
       ${isM() ? opt('drop', 'trash', 'Abandonner et clôturer') : ''}</div>` : ''}
     ${otherBought ? `<div class="group"><button class="row tap" data-a="allst"><span class="ico ${S.q.allst ? 'acc' : ''}">${I(S.q.allst ? 'check' : 'store')}</span><span class="grow"><b>Aussi les autres magasins</b></span></button></div>` : ''}
-    <div class="foot">${here.length ? `${bI('camera', 'Scanner le ticket', 'data-a="end-go" data-scan="1"')}${bI('ban', 'Sans ticket', 'data-a="end-go" data-skip="1"')}` : ''}${bI(here.length ? 'receipt' : 'check', here.length ? 'Ticket plus tard' : 'Terminer', 'data-a="end-go" style="flex-grow:3"', '')}</div>`);
+    ${here.length ? '<p class="sub" style="margin:12px 0 6px">Et le ticket de caisse ?</p>' : ''}
+    <div class="foot">${here.length ? `${bI('camera', 'Scanner', 'data-a="end-go" data-scan="1" style="flex:1"')}${bI('ban', 'Sans ticket', 'data-a="end-go" data-skip="1" style="flex:1"')}${bI('clock', 'Plus tard', 'data-a="end-go" style="flex:1"')}` : bI('check', 'Terminer', 'data-a="end-go"', '')}</div>`);
 };
 A.allst = () => { S.q.allst = !S.q.allst; refresh(); };
 A.fate = (el) => { S.q.fate = el.dataset.k; refresh(); };
