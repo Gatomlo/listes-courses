@@ -764,7 +764,7 @@ on('click', 'shop-end', (el) => {
       ${!sid ? opt('keep', 'clock', 'Laisser sur la liste') : ''}
       ${mgr ? opt('closenow', 'check', current.next ? 'Reporter et clôturer' : 'Reporter (À prévoir) et clôturer') : ''}
       ${mgr ? opt('drop', 'trash', 'Abandonner et clôturer') : ''}` : ''}
-    ${otherBought ? `<label class="row line"><input type="checkbox" class="cb" name="allst">${I('store', 's')}<span class="grow">Aussi les autres magasins</span></label>` : ''}
+    ${otherBought ? `<label class="row line"><input type="checkbox" class="cb" name="allst">${I('store', 's')}<span class="grow">Clôturer tous les magasins</span></label>` : ''}
     ${bought.length ? '<p class="muted small" style="margin:12px 0 6px">Et le ticket de caisse ?</p>' : ''}
     <div class="btn-row" style="${bought.length ? '' : 'margin-top:12px'}">${bought.length ? `${goBtn('data-scan="1" style="flex:1"', 'camera', 'Scanner', 'sec2')}${goBtn('style="flex:1"', 'clock', 'Plus tard', 'sec2')}${goBtn('data-skip="1" style="flex:1"', 'ban', 'Sans ticket', '')}` : goBtn('', 'check', 'Terminer', '')}</div>`);
 });
