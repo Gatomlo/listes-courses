@@ -204,8 +204,9 @@ export function accueilView() {
   };
   return {
     title: 'Accueil', sub: `${S.house.household.name} · ${fmtDate(localDay(), { weekday: 'long', day: 'numeric', month: 'long' })}`,
-    body: `${todoBlock()}<div class="home-grid${isPc() ? ' three' : ''}"><div>${today}${backlogBox()}
+    body: `${todoBlock()}<div class="home-grid${isPc() ? ' three' : ''}"><div>${today}
       ${box('Prochaines courses', '<a href="#/listes">Listes</a>', next ? nextOne(next) : `<p class="muted small" style="margin:0">Aucune liste prévue.</p>${mgr ? '<button class="btn sm" style="margin-top:8px" data-a="list-new">＋ Nouvelle liste</button>' : ''}`)}
+      ${backlogBox()}
       </div>${isPc() ? `<div>${weekPreview()}</div>` : ''}</div>`,
   };
 }

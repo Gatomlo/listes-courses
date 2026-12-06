@@ -89,11 +89,10 @@ VIEWS.home = () => {
       <div class="home-grid"><div>
       ${meals.length || ahead ? `<div class="sh"><span>Aujourd’hui au menu</span><button data-a="tab" data-t="menu">Menu</button></div>
         <div class="group">${meals.map((m) => `<button class="row tap" data-a="meal-open" data-id="${m.id}"><span class="ico">${I('bowl')}</span><span class="grow"><span class="sub" style="display:block">${SLOTS[m.slot]} · ${m.p} pers.</span><b>${dishLabel(m)}</b></span>${I('chev', 's chev')}</button>`).join('')}${ahead}</div>` : ''}
-      <div class="sh"><span>À prévoir</span><button data-a="go" data-v="list" data-id="ap">Voir</button></div>
-      ${backlogCard()}
-      </div><div>
       <div class="sh"><span>Prochaines courses</span></div>
       ${cur ? nextRow(cur) : noNext()}
+      <div class="sh"><span>À prévoir</span><button data-a="go" data-v="list" data-id="ap">Voir</button></div>
+      ${backlogCard()}
       </div></div>`,
   };
 };
