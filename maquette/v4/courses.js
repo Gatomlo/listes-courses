@@ -466,7 +466,8 @@ A['shop-end'] = (el) => {
   S.q.fate = !left.length ? '' : elsewhere.length && (left.some((i) => storeOf(i) !== st) || !isM()) ? 'continue' : isM() ? 'closenow' : 'continue';
   S.q.allst = false;
   const otherBought = st !== 'all' && real.some((i) => i.done && boughtAt(i) !== st);
-  const opt = (k, ic, t) => `<button class="row tap" data-a="fate" data-k="${k}"><span class="ico ${S.q.fate === k ? 'acc' : ''}">${I(S.q.fate === k ? 'check' : ic)}</span><span class="grow"><b>${t}</b></span></button>`;
+  const mark = (on, sq) => `<span style="flex:none;width:20px;height:20px;border:2px solid ${on ? 'var(--accent)' : 'var(--line)'};border-radius:${sq ? '6px' : '50%'};display:grid;place-items:center;background:${on ? 'var(--accent)' : 'transparent'};color:var(--accent-ink)">${on ? (sq ? I('check', 's') : '<i style="width:8px;height:8px;border-radius:50%;background:var(--accent-ink)"></i>') : ''}</span>`;
+  const opt = (k, ic, t) => `<button class="row tap" role="radio" aria-checked="${S.q.fate === k}" data-a="fate" data-k="${k}"><span class="ico ${S.q.fate === k ? 'acc' : ''}">${I(ic)}</span><span class="grow"><b>${t}</b></span>${mark(S.q.fate === k)}</button>`;
   live(() => `<h3>${st === 'all' ? 'Terminer les courses' : 'Terminer chez ' + STORES[st].n}</h3>
     <p class="lead">${plural(here.length, 'article')} pris${st === 'all' ? '' : ' ici'}${left.length ? ` · ${left.length} non pris` : ''}</p>
     ${left.length ? `<div class="group">
@@ -474,7 +475,7 @@ A['shop-end'] = (el) => {
       ${st === 'all' ? opt('keep', 'clock', 'Laisser sur la liste') : ''}
       ${isM() ? opt('closenow', 'check', 'Reporter et clôturer') : ''}
       ${isM() ? opt('drop', 'trash', 'Abandonner et clôturer') : ''}</div>` : ''}
-    ${otherBought ? `<div class="group"><button class="row tap" data-a="allst"><span class="ico ${S.q.allst ? 'acc' : ''}">${I(S.q.allst ? 'check' : 'store')}</span><span class="grow"><b>Aussi les autres magasins</b></span></button></div>` : ''}
+    ${otherBought ? `<div class="group"><button class="row tap" data-a="allst"><span class="ico ${S.q.allst ? 'acc' : ''}">${I('store')}</span><span class="grow"><b>Aussi les autres magasins</b></span>${mark(S.q.allst, true)}</button></div>` : ''}
     ${here.length ? '<p class="sub" style="margin:12px 0 6px">Et le ticket de caisse ?</p>' : ''}
     <div class="foot">${here.length ? `${bI('camera', 'Scanner', 'data-a="end-go" data-scan="1" style="flex:1"')}${bI('ban', 'Sans ticket', 'data-a="end-go" data-skip="1" style="flex:1"')}${bI('clock', 'Plus tard', 'data-a="end-go" style="flex:1"')}` : bI('check', 'Terminer', 'data-a="end-go"', '')}</div>`);
 };
