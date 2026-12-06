@@ -763,7 +763,7 @@ on('click', 'shop-end', (el) => {
     ${left.length ? `${elsewhere.length ? opt('continue', 'store', 'Continuer ailleurs') : ''}
       ${!sid ? opt('keep', 'clock', 'Laisser sur la liste') : ''}
       ${mgr ? opt('closenow', 'check', current.next ? 'Reporter et clôturer' : 'Reporter (À prévoir) et clôturer') : ''}
-      ${opt('unav', 'ban', 'Indisponibles')}` : ''}
+      ${mgr ? opt('drop', 'trash', 'Abandonner et clôturer') : ''}` : ''}
     ${otherBought ? `<label class="row line"><input type="checkbox" class="cb" name="allst">${I('store', 's')}<span class="grow">Aussi les autres magasins</span></label>` : ''}
     <div class="btn-row" style="margin-top:12px">${bought.length ? `${goBtn('data-scan="1"', 'camera', 'Scanner le ticket', 'sec2')}${goBtn('data-skip="1"', 'ban', 'Sans ticket', 'sec2')}` : ''}${goBtn('', bought.length ? 'receipt' : 'check', bought.length ? 'Ticket plus tard' : 'Terminer', '').replace('class="btn  icon-m"', 'class="btn icon-m" style="flex-grow:3"')}</div>`);
 });
@@ -812,9 +812,7 @@ on('click', 'shop-end-go', (el) => {
   const stores = [...new Set(real.filter((i) => i.status === 'bought' && (!sid || i.bought_at === sid)).map((i) => i.bought_at).filter(Boolean))];
   const ops = stores.map((x) => newOp({ type: 'trip.finish', list_id: l.id, store_id: x }));
   if (noTicket) ops.push(...stores.map((x) => newOp({ type: 'trip.skip', list_id: l.id, store_id: x })));
-  if (fate === 'unav') ops.push(...left.map((i) => newOp({ type: 'item.update', item_id: i.id, fields: { status: 'unavailable' } })));
   const done = ops.length ? runOps(ops, () => {
-    if (fate === 'unav') left.forEach((i) => { i.status = 'unavailable'; });
     l.tickets = l.tickets || [];
     if (noTicket) l.tickets = l.tickets.filter((t) => !stores.includes(t.store_id));
     else for (const x of stores) if (!l.tickets.some((t) => t.store_id === x)) {
@@ -829,7 +827,7 @@ on('click', 'shop-end-go', (el) => {
     if (fate !== 'continue') routeAsk(sid, l.id);
     if (fate === 'continue') shopPickSheet(current, sid);
     else if (fate === 'report') closeListSheet();
-    else if (fate === 'closenow' || (!left.length && isManager())) closeNow();
+    else if (fate === 'closenow' || fate === 'drop' || (!left.length && isManager())) closeNow(false, fate === 'drop');
     else go(`#/listes/${l.id}`);
   });
 });
@@ -1229,9 +1227,10 @@ function closeListSheet() {
 }
 on('click', 'list-close-ok', () => doClose(true));
 // Cloture directe : non pris reportes (liste suivante, sinon « À prévoir »), sans autre etape.
-const closeNow = (quiet) => doClose(false, quiet);
-async function doClose(fromSheet, quiet) {
+const closeNow = (quiet, drop) => doClose(false, quiet, drop);
+async function doClose(fromSheet, quiet, drop) {
   const fates = {};
+  if (drop) current.items.filter((i) => i.status !== 'bought').forEach((i) => { fates[i.id] = 'drop'; });
   if (fromSheet) document.querySelectorAll('.sheet [data-fate]').forEach((s) => { fates[s.dataset.fate] = s.value; });
   const nx = current.next ? current.next.date : null;
   const r = await attempt(() => post(hp(`/lists/${current.id}/close`), { fates }));

@@ -473,7 +473,7 @@ A['shop-end'] = (el) => {
       ${elsewhere.length ? opt('continue', 'store', 'Continuer ailleurs') : ''}
       ${st === 'all' ? opt('keep', 'clock', 'Laisser sur la liste') : ''}
       ${isM() ? opt('closenow', 'check', 'Reporter et clôturer') : ''}
-      ${opt('unav', 'ban', 'Indisponibles')}</div>` : ''}
+      ${isM() ? opt('drop', 'trash', 'Abandonner et clôturer') : ''}</div>` : ''}
     ${otherBought ? `<div class="group"><button class="row tap" data-a="allst"><span class="ico ${S.q.allst ? 'acc' : ''}">${I(S.q.allst ? 'check' : 'store')}</span><span class="grow"><b>Aussi les autres magasins</b></span></button></div>` : ''}
     <div class="foot">${here.length ? `${bI('camera', 'Scanner le ticket', 'data-a="end-go" data-scan="1"')}${bI('ban', 'Sans ticket', 'data-a="end-go" data-skip="1"')}` : ''}${bI(here.length ? 'receipt' : 'check', here.length ? 'Ticket plus tard' : 'Terminer', 'data-a="end-go" style="flex-grow:3"', '')}</div>`);
 };
@@ -483,13 +483,12 @@ A['end-go'] = (el) => {
   const { id } = S.q.end, st = S.q.allst ? 'all' : S.q.end.st, l = listById(id), fate = S.q.fate, real = counted(l);
   const stores = [...new Set(real.filter((i) => i.done && (st === 'all' || boughtAt(i) === st)).map(boughtAt))];
   stores.forEach((s) => { tripOf(l, s).fin = true; if (el.dataset.skip) tripOf(l, s).skip = true; });
-  if (fate === 'unav') real.filter((i) => !i.done).forEach((i) => { i.unav = true; });
   const empty = !real.some((i) => !i.done && !i.unav);
   queued(); closeSheet();
   if (el.dataset.scan && stores.length) { S.q.scanStep = null; replace('scan', { id, st: stores[0] }); return; }
   if (fate === 'continue') { A['shop-pick']({ dataset: { id, sw: '1', ex: st } }); return; }
   if (fate === 'report') { A['close-list']({ dataset: { id } }); return; }
-  if (fate === 'closenow' || (empty && isM())) { A['close-ok']({ dataset: { id } }); if (el.dataset.direct) toast('Courses terminées · liste clôturée', null, stores.length ? { label: 'Scanner le ticket', a: 'ticket-scan', id, data: { st: stores[0] } } : null); return; }
+  if (fate === 'closenow' || fate === 'drop' || (empty && isM())) { A['close-ok']({ dataset: { id } }); if (el.dataset.direct) toast('Courses terminées · liste clôturée', null, stores.length ? { label: 'Scanner le ticket', a: 'ticket-scan', id, data: { st: stores[0] } } : null); return; }
   back();
   toast(el.dataset.skip ? 'Passage terminé · sans ticket' : stores.length ? 'Passage terminé · ticket à saisir' : 'Courses terminées', null, stores.length ? { label: 'Scanner le ticket', a: 'ticket-scan', id, data: { st: stores[0] } } : null);
 };
