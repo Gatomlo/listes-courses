@@ -172,8 +172,13 @@ function backlogBox() {
   const b = summary.backlog, items = backlogList ? backlogList.items.filter((i) => !i.suggestion && i.status !== 'bought') : [];
   return box('À prévoir', `<a href="#/listes/${b.id}">Voir</a>`, `${items.length ? `<div class="pills">${items.slice(0, 14).map((i) => `<span class="pill">${esc(i.name)}${amountLabel(i) ? ` ${esc(amountLabel(i))}` : i.qty !== 1 ? ` × ${qtyText(i.qty)}` : ''}</span>`).join('')}${items.length > 14 ? `<span class="pill">+${items.length - 14}</span>` : ''}</div>` : `<p class="muted small" style="margin:0">Rien pour l’instant.</p>`}
     <div class="row" style="margin-top:10px"><input class="txt grow" id="ap-q" placeholder="Ajouter : lait, 2 beurre, œufs…" autocomplete="off" data-enter="ap-add">${micButton('ap-q')}<button class="btn sm" data-a="ap-add" aria-label="Ajouter">${I('plus', 's')}</button></div>
-    ${habits.length ? `<div class="muted small" style="margin:12px 2px 6px">Peut-être à racheter</div><div class="pills">${habits.map((x) => `<button class="pill click" data-a="habit-add" data-pid="${x.product_id}" title="Acheté tous les ${x.every_days} jours environ, dernière fois le ${esc(fmtDate(x.last_date))}">${I('plus', 's')} ${esc(x.name)}</button>`).join('')}</div>` : ''}`, 'backlog-c');
+    ${habits.length ? `<div class="muted small" style="margin:12px 2px 6px">Peut-être à racheter</div><div class="pills">${habits.map((x) => `<span class="pill"><button class="pill click" style="padding:0;background:none" data-a="habit-add" data-pid="${x.product_id}" title="Acheté tous les ${x.every_days} jours environ, dernière fois le ${esc(fmtDate(x.last_date))}">${I('plus', 's')} ${esc(x.name)}</button><button class="ib" style="width:22px;height:22px;min-width:0" data-a="habit-no" data-pid="${x.product_id}" aria-label="Écarter ${esc(x.name)}" title="Pas utile">${I('x', 's')}</button></span>`).join('')}</div>` : ''}`, 'backlog-c');
 }
+on('click', 'habit-no', async (el) => {
+  const r = await attempt(() => post(hp(`/habits/${el.dataset.pid}/dismiss`)));
+  if (r === undefined) return;
+  habits = habits.filter((x) => x.product_id !== Number(el.dataset.pid)); render();
+});
 on('click', 'habit-add', async (el) => {
   const r = await attempt(() => sync(S.me.householdId, [newOp({ type: 'item.add', list_id: summary.backlog.id, product_id: Number(el.dataset.pid), qty: 1 })]));
   if (r === undefined) return;

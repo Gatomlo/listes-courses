@@ -24,6 +24,10 @@ test('habitudes : achats reguliers, delai atteint, pas deja dans une liste', asy
   let r = (await thomas.get(`${h}/habits`)).data;
   assert.deepEqual(r.map((x) => x.name), ['Lait habitude']);
   assert.equal(r[0].every_days, 7);
+  // Ecartee : masquee (jusqu'au prochain achat).
+  assert.equal((await thomas.post(`${h}/habits/${lait.id}/dismiss`, {})).status, 200);
+  assert.equal((await thomas.get(`${h}/habits`)).data.length, 0);
+  db.prepare('DELETE FROM habit_dismissed').run();
   // Deja dans « A prevoir » : plus propose.
   const bid = (await thomas.get(`${h}/lists`)).data.backlog.id;
   await thomas.post(`${h}/lists/${bid}/items`, { product_id: lait.id, qty: 1 });

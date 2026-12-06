@@ -77,9 +77,10 @@ function habitsHtml() {
   const hs = habitsDue();
   if (!hs.length) return '';
   return `<div class="between" style="margin-top:12px"><span class="sub">Peut-être à racheter</span><button class="xs" style="color:var(--muted)" data-a="habit-skip">Masquer</button></div>
-    <div class="hstack" style="margin-top:6px">${hs.map(([pid, every, ago]) => `<button class="chip" data-a="habit-add" data-pid="${pid}" title="Habituellement tous les ${every} jours">${I('plus', 's')} ${P[pid].n} <span class="faint">· ${ago} j</span></button>`).join('')}</div>`;
+    <div class="hstack" style="margin-top:6px">${hs.map(([pid, every, ago]) => `<span class="chip"><button data-a="habit-add" data-pid="${pid}" title="Habituellement tous les ${every} jours" style="all:unset;cursor:pointer">${I('plus', 's')} ${P[pid].n} <span class="faint">· ${ago} j</span></button><button data-a="habit-no" data-pid="${pid}" aria-label="Écarter ${P[pid].n}" title="Pas utile" style="all:unset;cursor:pointer;margin-left:6px">${I('x', 's')}</button></span>`).join('')}</div>`;
 }
 A['habit-add'] = (el) => { const pid = el.dataset.pid, ap = listById('ap'); ap.items.push(it(pid, 1)); queued(); render(); toast(`${P[pid].n} ajouté à « À prévoir »`, () => { ap.items.splice(ap.items.findIndex((i) => i.pid === pid), 1); render(); }); };
+A['habit-no'] = (el) => { S.q.habitSkip = [...(S.q.habitSkip || []), el.dataset.pid]; render(); };
 A['habit-skip'] = () => { S.q.habitSkip = HABITS.map(([pid]) => pid); render(); };
 
 // ---------- Parcours du magasin appris ----------
