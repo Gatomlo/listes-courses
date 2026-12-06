@@ -479,8 +479,8 @@ A['shop-end'] = (el) => {
     ${here.length ? '<p class="sub" style="margin:12px 0 6px">Et le ticket de caisse ?</p>' : ''}
     <div class="foot">${here.length ? `${bI('camera', 'Scanner', 'data-a="end-go" data-scan="1" style="flex:1"')}${bI('clock', 'Plus tard', 'data-a="end-go" style="flex:1"')}${bI('ban', 'Sans ticket', 'data-a="end-go" data-skip="1" style="flex:1"', '')}` : bI('check', 'Terminer', 'data-a="end-go"', '')}</div>`);
 };
-A.allst = () => { S.q.allst = !S.q.allst; refresh(); };
-A.fate = (el) => { S.q.fate = el.dataset.k; refresh(); };
+A.allst = () => { S.q.allst = !S.q.allst; if (S.q.allst && S.q.fate === 'continue') S.q.fate = isM() ? 'closenow' : ''; refresh(); };
+A.fate = (el) => { S.q.fate = el.dataset.k; if (el.dataset.k === 'continue') S.q.allst = false; refresh(); };
 A['end-go'] = (el) => {
   const { id } = S.q.end, st = S.q.allst ? 'all' : S.q.end.st, l = listById(id), fate = S.q.fate, real = counted(l);
   const stores = [...new Set(real.filter((i) => i.done && (st === 'all' || boughtAt(i) === st)).map(boughtAt))];

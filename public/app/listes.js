@@ -756,7 +756,7 @@ on('click', 'shop-end', (el) => {
   if (!left.length && bought.length) { finishDirect(sid); return; }
   const def = !left.length ? '' : elsewhere.length && (awayLeft || !mgr) ? 'continue' : mgr ? 'closenow' : 'continue';
   const otherBought = sid && real.some((i) => i.status === 'bought' && i.bought_at && i.bought_at !== sid);
-  const opt = (v, ic, t) => `<label class="row line"><input type="radio" class="cb" name="fate" value="${v}" ${def === v ? 'checked' : ''}>${I(ic, 's')}<span class="grow">${t}</span></label>`;
+  const opt = (v, ic, t) => `<label class="row line"><input type="radio" class="cb" name="fate" value="${v}" data-ch="shop-end-opt" ${def === v ? 'checked' : ''}>${I(ic, 's')}<span class="grow">${t}</span></label>`;
   const goBtn = (extra, ic, t, cls) => btnI(ic, t, `data-a="shop-end-go" data-sid="${sid || ''}" ${extra}`, cls);
   sheet(`<h3>${sid ? `Terminer chez ${esc(storeName(sid))}` : 'Terminer les courses'}</h3>
     <p class="muted">${plural(bought.length, 'article')} pris${sid ? ' ici' : ''}${left.length ? ` · ${left.length} non pris` : ''}</p>
@@ -764,9 +764,18 @@ on('click', 'shop-end', (el) => {
       ${!sid ? opt('keep', 'clock', 'Laisser sur la liste') : ''}
       ${mgr ? opt('closenow', 'check', current.next ? 'Reporter et clôturer' : 'Reporter (À prévoir) et clôturer') : ''}
       ${mgr ? opt('drop', 'trash', 'Abandonner et clôturer') : ''}` : ''}
-    ${otherBought ? `<label class="row line"><input type="checkbox" class="cb" name="allst">${I('store', 's')}<span class="grow">Clôturer tous les magasins</span></label>` : ''}
+    ${otherBought ? `<label class="row line"><input type="checkbox" class="cb" name="allst" data-ch="shop-end-opt">${I('store', 's')}<span class="grow">Clôturer tous les magasins</span></label>` : ''}
     ${bought.length ? '<p class="muted small" style="margin:12px 0 6px">Et le ticket de caisse ?</p>' : ''}
     <div class="btn-row" style="${bought.length ? '' : 'margin-top:12px'}">${bought.length ? `${goBtn('data-scan="1" style="flex:1"', 'camera', 'Scanner', 'sec2')}${goBtn('style="flex:1"', 'clock', 'Plus tard', 'sec2')}${goBtn('data-skip="1" style="flex:1"', 'ban', 'Sans ticket', '')}` : goBtn('', 'check', 'Terminer', '')}</div>`);
+});
+// « Clôturer tous les magasins » et « Continuer ailleurs » s'excluent.
+on('change', 'shop-end-opt', (el) => {
+  const q = (sel) => document.querySelector(`.sheet ${sel}`);
+  if (el.name === 'fate' && el.value === 'continue' && q('[name=allst]')) q('[name=allst]').checked = false;
+  if (el.name === 'allst' && el.checked && q('[name=fate][value=continue]:checked')) {
+    q('[name=fate][value=continue]').checked = false;
+    const alt = q('[name=fate][value=closenow]'); if (alt) alt.checked = true;
+  }
 });
 // Parcours appris : ordre dans lequel les rayons ont ete parcourus pendant ce passage.
 async function routeAsk(sid, lid) {
