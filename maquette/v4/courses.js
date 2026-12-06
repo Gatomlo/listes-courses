@@ -466,17 +466,16 @@ A['shop-end'] = (el) => {
   S.q.fate = !left.length ? '' : elsewhere.length && (left.some((i) => storeOf(i) !== st) || !isM()) ? 'continue' : isM() ? 'closenow' : 'continue';
   S.q.allst = false;
   const otherBought = st !== 'all' && real.some((i) => i.done && boughtAt(i) !== st);
-  const opt = (k, t, d) => `<button class="row tap" data-a="fate" data-k="${k}"><span class="ico ${S.q.fate === k ? 'acc' : ''}">${S.q.fate === k ? I('check') : ''}</span><span class="grow"><b>${t}</b><span class="sub" style="display:block">${d}</span></span></button>`;
+  const opt = (k, ic, t) => `<button class="row tap" data-a="fate" data-k="${k}"><span class="ico ${S.q.fate === k ? 'acc' : ''}">${I(S.q.fate === k ? 'check' : ic)}</span><span class="grow"><b>${t}</b></span></button>`;
   live(() => `<h3>${st === 'all' ? 'Terminer les courses' : 'Terminer chez ' + STORES[st].n}</h3>
-    <p class="lead">${plural(here.length, 'article')} pris${st === 'all' ? '' : ' ici'}.${here.length ? ' Le ticket peut être scanné maintenant ou plus tard, à la maison.' : ''}</p>
-    ${left.length ? `<div class="sh" style="margin-top:0"><span>${plural(left.length, 'article')} non pris</span></div><div class="group">
-      ${elsewhere.length ? opt('continue', 'Continuer dans un autre magasin', 'La liste reste ouverte ; ils restent à prendre.') : ''}
-      ${st === 'all' ? opt('keep', 'Laisser sur la liste', 'La liste reste ouverte pour une autre sortie.') : ''}
-      ${isM() ? opt('closenow', 'Reporter et clôturer la liste', 'Reportés sur la liste suivante, sans autre étape.') : ''}
-      ${isM() ? opt('report', 'Clôturer en choisissant par article', 'Destination de chaque article à l’étape suivante.') : ''}
-      ${opt('unav', 'Marquer indisponibles', 'Ils seront reportés à la clôture de la liste.')}</div>` : ''}
-    ${otherBought ? `<button class="row tap" data-a="allst"><span class="ico ${S.q.allst ? 'acc' : ''}">${S.q.allst ? I('check') : ''}</span><span class="grow"><b>Terminer aussi les autres magasins</b><span class="sub" style="display:block">Tous les magasins où des articles ont été pris.</span></span></button>` : ''}
-    <div class="foot">${here.length ? `<button class="btn sec" data-a="end-go" data-scan="1">${I('camera')} Scanner le ticket</button><button class="btn sec" data-a="end-go" data-skip="1">Pas de ticket</button>` : ''}<button class="btn" data-a="end-go">${here.length ? 'Ticket plus tard' : 'Terminer'}</button></div>`);
+    <p class="lead">${plural(here.length, 'article')} pris${st === 'all' ? '' : ' ici'}${left.length ? ` · ${left.length} non pris` : ''}</p>
+    ${left.length ? `<div class="group">
+      ${elsewhere.length ? opt('continue', 'store', 'Continuer ailleurs') : ''}
+      ${st === 'all' ? opt('keep', 'clock', 'Laisser sur la liste') : ''}
+      ${isM() ? opt('closenow', 'check', 'Reporter et clôturer') : ''}
+      ${opt('unav', 'ban', 'Indisponibles')}</div>` : ''}
+    ${otherBought ? `<div class="group"><button class="row tap" data-a="allst"><span class="ico ${S.q.allst ? 'acc' : ''}">${I(S.q.allst ? 'check' : 'store')}</span><span class="grow"><b>Aussi les autres magasins</b></span></button></div>` : ''}
+    <div class="foot">${here.length ? `${bI('camera', 'Scanner le ticket', 'data-a="end-go" data-scan="1"')}${bI('ban', 'Sans ticket', 'data-a="end-go" data-skip="1"')}` : ''}${bI(here.length ? 'receipt' : 'check', here.length ? 'Ticket plus tard' : 'Terminer', 'data-a="end-go" style="flex-grow:3"', '')}</div>`);
 };
 A.allst = () => { S.q.allst = !S.q.allst; refresh(); };
 A.fate = (el) => { S.q.fate = el.dataset.k; refresh(); };

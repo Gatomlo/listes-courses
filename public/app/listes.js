@@ -756,17 +756,16 @@ on('click', 'shop-end', (el) => {
   if (!left.length && bought.length) { finishDirect(sid); return; }
   const def = !left.length ? '' : elsewhere.length && (awayLeft || !mgr) ? 'continue' : mgr ? 'closenow' : 'continue';
   const otherBought = sid && real.some((i) => i.status === 'bought' && i.bought_at && i.bought_at !== sid);
-  const opt = (v, t, d) => `<label class="row line"><input type="radio" class="cb" name="fate" value="${v}" ${def === v ? 'checked' : ''}><span class="grow">${t}<span class="muted block small">${d}</span></span></label>`;
+  const opt = (v, ic, t) => `<label class="row line"><input type="radio" class="cb" name="fate" value="${v}" ${def === v ? 'checked' : ''}>${I(ic, 's')}<span class="grow">${t}</span></label>`;
+  const goBtn = (extra, ic, t, cls) => btnI(ic, t, `data-a="shop-end-go" data-sid="${sid || ''}" ${extra}`, cls);
   sheet(`<h3>${sid ? `Terminer chez ${esc(storeName(sid))}` : 'Terminer les courses'}</h3>
-    <p class="muted">${plural(bought.length, 'article')} pris${sid ? ' ici' : ''}.${bought.length ? ' Le ticket peut être scanné maintenant ou plus tard, à la maison.' : ''}</p>
-    ${left.length ? `<div class="sec">${plural(left.length, 'article')} non pris</div>
-      ${elsewhere.length ? opt('continue', 'Continuer dans un autre magasin', 'La liste reste ouverte ; ils restent à prendre.') : ''}
-      ${!sid ? opt('keep', 'Laisser sur la liste', 'La liste reste ouverte pour une autre sortie.') : ''}
-      ${mgr ? opt('closenow', 'Reporter et clôturer la liste', current.next ? 'Reportés sur la liste suivante, sans autre étape.' : 'Reportés dans « À prévoir », sans autre étape.') : ''}
-      ${mgr ? opt('report', 'Clôturer en choisissant par article', 'Destination de chaque article à l’étape suivante.') : ''}
-      ${opt('unav', 'Marquer indisponibles', 'Ils seront reportés à la clôture de la liste.')}` : ''}
-    ${otherBought ? '<label class="row line"><input type="checkbox" class="cb" name="allst"><span class="grow">Terminer aussi les autres magasins<span class="muted block small">Tous les magasins où des articles ont été pris.</span></span></label>' : ''}
-    <div class="row end wide">${bought.length ? `<button class="btn sec2" data-a="shop-end-go" data-sid="${sid || ''}" data-scan="1">${I('camera', 's')} Scanner le ticket</button><button class="btn sec2" data-a="shop-end-go" data-sid="${sid || ''}" data-skip="1">Pas de ticket</button>` : ''}<button class="btn" data-a="shop-end-go" data-sid="${sid || ''}">${bought.length ? 'Ticket plus tard' : 'Terminer'}</button></div>`);
+    <p class="muted">${plural(bought.length, 'article')} pris${sid ? ' ici' : ''}${left.length ? ` · ${left.length} non pris` : ''}</p>
+    ${left.length ? `${elsewhere.length ? opt('continue', 'store', 'Continuer ailleurs') : ''}
+      ${!sid ? opt('keep', 'clock', 'Laisser sur la liste') : ''}
+      ${mgr ? opt('closenow', 'check', current.next ? 'Reporter et clôturer' : 'Reporter (À prévoir) et clôturer') : ''}
+      ${opt('unav', 'ban', 'Indisponibles')}` : ''}
+    ${otherBought ? `<label class="row line"><input type="checkbox" class="cb" name="allst">${I('store', 's')}<span class="grow">Aussi les autres magasins</span></label>` : ''}
+    <div class="btn-row" style="margin-top:12px">${bought.length ? `${goBtn('data-scan="1"', 'camera', 'Scanner le ticket', 'sec2')}${goBtn('data-skip="1"', 'ban', 'Sans ticket', 'sec2')}` : ''}${goBtn('', bought.length ? 'receipt' : 'check', bought.length ? 'Ticket plus tard' : 'Terminer', '').replace('class="btn  icon-m"', 'class="btn icon-m" style="flex-grow:3"')}</div>`);
 });
 // Parcours appris : ordre dans lequel les rayons ont ete parcourus pendant ce passage.
 async function routeAsk(sid, lid) {
