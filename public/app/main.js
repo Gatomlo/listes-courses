@@ -19,6 +19,7 @@ import { scanView } from './scan.js';
 import { platsView, dishView, cookView, loadDishes, loadDish, publicRecipeView, loadPublicRecipe } from './plats.js';
 import { openWishAdd, menuView, exportView, publicView, loadMenu, loadExport, loadPublic } from './menu.js';
 import { listesView, accueilView, listView, storeListView, loadSummary, loadList, loadSuggestions, listNeedsLoad, currentList, todayMeals, closeCount, todoCount, rememberShop, resumeShopUrl } from './listes.js';
+import { resyncPush } from './rappels.js';
 
 const app = document.getElementById('app');
 
@@ -300,5 +301,6 @@ async function boot() {
   if (S.me) await acceptPending();
   flush();
   prefetch();
+  resyncPush();
 }
 boot();

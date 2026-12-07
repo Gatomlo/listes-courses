@@ -27,6 +27,7 @@ async function subscribeHere() {
     const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
     prefs = await post(hp('/push/subscribe'), sub.toJSON());
     here = sub;
+    try { localStorage.setItem('push_uid', String(S.me.id)); } catch { /* stockage indisponible */ }
     return true;
   } catch (e) {
     console.warn(e);
@@ -34,12 +35,29 @@ async function subscribeHere() {
     return false;
   }
 }
-// Deconnexion : cet appareil ne recoit plus les rappels de ce compte.
+// Deconnexion : cet appareil ne recoit plus les rappels de ce compte (detache cote serveur) mais on GARDE
+// l'abonnement du navigateur : `resyncPush` le rattache au compte a la prochaine connexion, sans rien redemander.
 export async function pushOff() {
   try {
     const sub = await deviceSub();
-    if (sub) { await post(hp('/push/unsubscribe'), { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+    if (sub) await post(hp('/push/unsubscribe'), { endpoint: sub.endpoint }).catch(() => {});
   } catch { /* ignore */ }
+}
+// A chaque ouverture (session connue) : renvoie l'abonnement au serveur (base restauree, appareil renouvele) et le
+// recree en silence si le navigateur l'a perdu alors que l'autorisation reste accordee. Seulement si CET appareil
+// s'etait abonne pour CE compte ; ne demande jamais rien.
+export async function resyncPush() {
+  try {
+    if (!supported() || Notification.permission !== 'granted' || !S.me || !S.me.householdId) return;
+    if (localStorage.getItem('push_uid') !== String(S.me.id)) return;
+    const reg = await navigator.serviceWorker.ready;
+    const { key } = await api('GET', 'push/key'), want = b64(key);
+    let sub = await reg.pushManager.getSubscription();
+    const have = sub && sub.options && sub.options.applicationServerKey;
+    if (sub && have && (have.byteLength !== want.length || new Uint8Array(have).some((x, i) => x !== want[i]))) { await sub.unsubscribe(); sub = null; } // cles du serveur changees
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+    await post(hp('/push/subscribe'), sub.toJSON());
+  } catch { /* sans reseau ou invite : a la prochaine ouverture */ }
 }
 
 // Resume pour l'onglet Plus.
