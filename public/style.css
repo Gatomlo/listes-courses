@@ -686,3 +686,5 @@ button.lprice{border:0;background:none;font-family:inherit;padding:0;cursor:poin
 .lprice small{display:block;font-size:11px;font-weight:500;color:var(--carrot)}
 /* Fiche produit sur PC : le relevé s'ajoute depuis la liste, plus de bouton flottant (il masquait « Supprimer »). */
 @media (min-width:900px){.dock:has([data-a="rec-add"]){display:none}}
+.box-sub{display:flex;justify-content:space-between;align-items:center;margin:14px 2px 6px}
+.pill.click{cursor:pointer}

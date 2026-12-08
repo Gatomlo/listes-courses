@@ -167,12 +167,52 @@ function aheadRows() {
   return [0, 1].flatMap((n) => week.meals.filter((m) => m.date === localDay(n) && !m.suggestion).flatMap((m) => (m.ahead || []).map((a) =>
     `<div class="item"><span class="ico carrot">${I('clock')}</span><span class="grow"><b>À préparer à l’avance</b><span class="muted block">${n ? 'pour demain' : 'pour ce soir'} · ${esc(a.name)} : ${esc(a.ahead)}</span></span></div>`))).join('');
 }
-// « À prévoir » : pastilles seulement (l'ajout se fait par le bouton ＋).
-function backlogBox() {
-  const b = summary.backlog, items = backlogList ? backlogList.items.filter((i) => !i.suggestion && i.status !== 'bought') : [];
-  return box('À prévoir', `<a href="#/listes/${b.id}">Voir</a>`, `${items.length ? `<div class="pills">${items.slice(0, 14).map((i) => `<span class="pill">${esc(i.name)}${amountLabel(i) ? ` ${esc(amountLabel(i))}` : i.qty !== 1 ? ` × ${qtyText(i.qty)}` : ''}</span>`).join('')}${items.length > 14 ? `<span class="pill">+${items.length - 14}</span>` : ''}</div>` : `<p class="muted small" style="margin:0">Rien pour l’instant.</p>`}
-    ${habits.length ? `<div class="muted small" style="margin:12px 2px 6px">Peut-être à racheter</div><div class="pills">${habits.map((x) => `<span class="pill"><button class="pill click" style="padding:0;background:none" data-a="habit-add" data-pid="${x.product_id}" title="Acheté tous les ${x.every_days} jours environ, dernière fois le ${esc(fmtDate(x.last_date))}">${I('plus', 's')} ${esc(x.name)}</button><button class="ib" style="width:22px;height:22px;min-width:0" data-a="habit-no" data-pid="${x.product_id}" aria-label="Écarter ${esc(x.name)}" title="Pas utile">${I('x', 's')}</button></span>`).join('')}</div>` : ''}`, 'backlog-c');
+// « À prévoir » : pastilles (un appui les met dans la prochaine liste) et « peut-être à racheter ».
+const nextDated = () => (summary ? summary.upcoming.find((l) => !overdue(l)) : null);
+const backlogItems = () => (backlogList ? backlogList.items.filter((i) => !i.suggestion && i.status !== 'bought') : []);
+function backlogInner() {
+  const items = backlogItems(), nx = nextDated(), canMove = isManager() && nx;
+  const pill = (i) => {
+    const t = `${esc(i.name)}${amountLabel(i) ? ` ${esc(amountLabel(i))}` : i.qty !== 1 ? ` × ${qtyText(i.qty)}` : ''}`;
+    return canMove && !isTemp(i.id) ? `<button class="pill click" data-a="pill-move" data-id="${i.id}" data-pid="${i.product_id}" data-to="${nx.id}" aria-label="Ajouter ${esc(i.name)} à la liste du ${esc(fmtDate(nx.date))}">${I('plus', 's')} ${t}</button>` : `<span class="pill">${t}</span>`;
+  };
+  return `${items.length ? `<div class="pills">${items.slice(0, 14).map(pill).join('')}${items.length > 14 ? `<span class="pill">+${items.length - 14}</span>` : ''}</div>` : `<p class="muted small" style="margin:0">Rien pour l’instant.</p>`}
+    ${habits.length ? `<div class="muted small" style="margin:12px 2px 6px">Peut-être à racheter</div><div class="pills">${habits.map((x) => `<span class="pill"><button class="pill click" style="padding:0;background:none" data-a="habit-add" data-pid="${x.product_id}" title="Acheté tous les ${x.every_days} jours environ, dernière fois le ${esc(fmtDate(x.last_date))}">${I('plus', 's')} ${esc(x.name)}</button><button class="ib" style="width:22px;height:22px;min-width:0" data-a="habit-no" data-pid="${x.product_id}" aria-label="Écarter ${esc(x.name)}" title="Pas utile">${I('x', 's')}</button></span>`).join('')}</div>` : ''}`;
 }
+const backlogBox = () => box('À prévoir', `<a href="#/listes/${summary.backlog.id}">Voir</a>`, backlogInner(), 'backlog-c');
+// Une seule liste en vue : « À prévoir » est dans le même bloc que les prochaines courses.
+const coursesBox = (next) => box('Prochaines courses', '<a href="#/listes">Listes</a>',
+  nextOne(next) + (backlogItems().length || habits.length ? `<div class="box-sub"><span class="muted small">À prévoir</span><a class="small" href="#/listes/${summary.backlog.id}">Voir</a></div>${backlogInner()}` : ''));
+// Déplace un article d'une liste a une autre, avec « Annuler ».
+async function moveItem({ id, to, from, name, product_id }, after) {
+  const l = await attempt(() => post(hp(`/items/${id}/move`), { list_id: Number(to) }));
+  if (!l) return;
+  await after(l);
+  toastUndo(`${name} déplacé`, async () => {
+    const dest = await attempt(() => get(hp(`/lists/${to}`)));
+    const moved = dest && dest.items.find((x) => x.product_id === Number(product_id) && !x.suggestion);
+    if (!moved) return;
+    await attempt(() => post(hp(`/items/${moved.id}/move`), { list_id: Number(from) }));
+    await loadSummary().catch(() => {});
+    if (current && current.id === Number(from)) await refreshList(); else render();
+    toast('Article remis');
+  });
+}
+on('click', 'pill-move', (el) => moveItem({ id: el.dataset.id, to: el.dataset.to, from: summary.backlog.id, name: el.textContent.trim(), product_id: el.dataset.pid },
+  async () => { await loadSummary().catch(() => {}); render(); }));
+// « Tout déplacer » (liste « À prévoir ») vers la prochaine liste.
+on('click', 'move-all', async (el) => {
+  const from = current.id, to = Number(el.dataset.to), items = current.items.filter((i) => !i.suggestion && i.status !== 'bought' && !isTemp(i.id));
+  let n = 0; const pids = [];
+  for (const i of items) if (await attempt(() => post(hp(`/items/${i.id}/move`), { list_id: to }))) { n += 1; pids.push(i.product_id); }
+  await loadSummary().catch(() => {}); await refreshList();
+  if (!n) return;
+  toastUndo(`${plural(n, 'article')} déplacé${n > 1 ? 's' : ''}`, async () => {
+    const dest = await attempt(() => get(hp(`/lists/${to}`)));
+    for (const pid of pids) { const m = dest && dest.items.find((x) => x.product_id === pid && !x.suggestion); if (m) await attempt(() => post(hp(`/items/${m.id}/move`), { list_id: from })); }
+    await loadSummary().catch(() => {}); await refreshList(); toast('Articles remis');
+  });
+});
 on('click', 'habit-no', async (el) => {
   const r = await attempt(() => post(hp(`/habits/${el.dataset.pid}/dismiss`)));
   if (r === undefined) return;
@@ -184,29 +224,30 @@ on('click', 'habit-add', async (el) => {
   toast(isManager() ? 'Ajouté à « À prévoir »' : 'Suggestion envoyée au gestionnaire');
   await loadSummary(); render();
 });
-// Bouton ＋ → Article : saisie, puis choix de la destination (liste ou « À prévoir »).
-let qa = null; // { text, list } 
-const qaList = (s) => s.upcoming.find((l) => !overdue(l)) || null;
+// Bouton ＋ → Article : saisie, puis destination (la derniere utilisee en bouton principal), puis on enchaine.
+let qa = null, qaCount = 0; // { text, list }
+const qaPref = () => { try { return localStorage.getItem('cabas-qa-dest') || ''; } catch { return ''; } };
 async function qaDest(text) {
   const s = await attempt(() => get(hp('/lists')));
   if (!s) return;
   summary = s;
-  const l = qaList(s), mgr = isManager();
+  const l = nextDated(), mgr = isManager();
   qa = { text, list: l };
-  const n = parseMulti(text).length;
-  sheet(`<h3>${mgr ? 'Ajouter' : 'Suggérer'} ${n > 1 ? `${n} articles` : esc(parseMulti(text)[0].name)}</h3><p class="muted small" style="margin-top:-6px">Où l’ajouter ?</p>
-    <div class="group tiles">
-      ${l ? `<button class="item click" data-a="qa-to" data-to="list"><span class="ico leaf">${I('basket')}</span><span class="grow"><b>Liste du ${esc(fmtDate(l.date, { day: 'numeric', month: 'short' }))}</b><span class="muted block">${plural(l.items, 'article')}</span></span>${I('chev', 's chev')}</button>`
-        : mgr ? `<button class="item click" data-a="qa-to" data-to="new"><span class="ico leaf">${I('basket')}</span><span class="grow"><b>Nouvelle liste</b><span class="muted block">Aucune liste en cours</span></span>${I('chev', 's chev')}</button>` : ''}
-      <button class="item click" data-a="qa-to" data-to="backlog"><span class="ico">${I('clock')}</span><span class="grow"><b>À prévoir</b><span class="muted block">Pour plus tard</span></span>${I('chev', 's chev')}</button>
-    </div>`);
+  const entries = parseMulti(text), n = entries.length;
+  const listOpt = l ? { to: 'list', label: `Liste du ${fmtDate(l.date, { day: 'numeric', month: 'short' })}`, icon: 'basket' } : mgr ? { to: 'new', label: 'Nouvelle liste', icon: 'basket' } : null;
+  const backOpt = { to: 'backlog', label: 'À prévoir', icon: 'clock' };
+  const [main, other] = listOpt && qaPref() !== 'backlog' ? [listOpt, backOpt] : listOpt ? [backOpt, listOpt] : [backOpt, null];
+  sheet(`<h3>${mgr ? 'Ajouter' : 'Suggérer'} ${n > 1 ? `${n} articles` : esc(entries[0].name)}</h3>
+    <button class="btn full" data-a="qa-to" data-to="${main.to}">${I(main.icon, 's')} ${esc(main.label)}</button>
+    ${other ? `<div style="text-align:center;margin-top:10px"><button class="linkbtn" data-a="qa-to" data-to="${other.to}">Plutôt ${esc(other.label)}</button></div>` : ''}`);
 }
-export function quickArticle() {
-  sheet(`<h3>${isManager() ? 'Ajouter un article' : 'Suggérer un article'}</h3>
+function qaSheet() {
+  sheet(`<h3>${isManager() ? 'Ajouter un article' : 'Suggérer un article'}${qaCount ? ` · ${qaCount} ajouté${qaCount > 1 ? 's' : ''}` : ''}</h3>
     <div class="addbox"><div class="row"><input class="txt grow" id="qa-q" autocomplete="off" autofocus placeholder="Produit, ou plusieurs : lait, 2 beurre…" data-in="qa-q" data-enter="qa-next">${micButton('qa-q')}</div><div id="qa-ac"></div></div>
     <div class="row" style="margin-top:10px"><span class="grow">Quantité</span><button class="btn sm sec2" data-a="qty" data-d="-1" aria-label="Moins">−</button><input class="txt w5 c" name="qty" inputmode="decimal" value="1"><button class="btn sm sec2" data-a="qty" data-d="1" aria-label="Plus">＋</button></div>
-    <div class="row end"><button class="btn" data-a="qa-next">Continuer</button></div>`);
+    <div class="row end"><button class="btn sec2" data-a="close">${qaCount ? 'Terminé' : 'Annuler'}</button><button class="btn" data-a="qa-next">Continuer</button></div>`);
 }
+export function quickArticle() { qaCount = 0; qaSheet(); }
 on('input', 'qa-q', async (el) => {
   if (!S.products) await loadProducts();
   const q = el.value.trim(), ms = q.includes(',') ? [] : matches(q);
@@ -225,22 +266,23 @@ on('click', 'qa-to', async (el) => {
   if (!qa) return;
   const { text } = qa; let { list } = qa;
   const to = el.dataset.to;
+  try { localStorage.setItem('cabas-qa-dest', to === 'backlog' ? 'backlog' : 'list'); } catch { /* ignore */ }
   closeSheet();
-  let created = false;
   if (to === 'new') {
     const pv = await attempt(() => get(hp('/lists/new')));
     if (!pv) return;
     list = await attempt(() => post(hp('/lists'), { date: pv.date, recurring: true, backlogItemIds: [] }));
     if (!list) return;
-    created = true;
     toast(`Liste du ${fmtDate(pv.date, { day: 'numeric', month: 'long' })} créée`);
   }
   const lid = to === 'backlog' ? summary.backlog.id : list.id;
-  await multiAdd(lid, text, async () => {
+  const ok = await multiAdd(lid, text, async () => {
+    qaCount += 1;
     await loadSummary().catch(() => {});
-    if (created) { current = list; go(`#/listes/${lid}`); return; }
     if (S.route[0] === 'liste' && current && current.id === lid) await refreshList(); else render();
+    qaSheet(); // on enchaine : l'article suivant
   });
+  if (!ok) qaSheet();
 });
 // Prochaines courses en une ligne.
 const nextOne = (l) => `<a class="item click" href="#/listes/${l.id}"><span class="ico ${l.status === 'shopping' ? 'leaf' : ''}">${I('basket')}</span>
@@ -261,8 +303,7 @@ export function accueilView() {
   return {
     title: 'Accueil', sub: `${S.house.household.name} · ${fmtDate(localDay(), { weekday: 'long', day: 'numeric', month: 'long' })}`,
     body: `${todoBlock()}<div class="home-grid${isPc() ? ' three' : ''}"><div>${today}
-      ${box('Prochaines courses', '<a href="#/listes">Listes</a>', next ? nextOne(next) : `<p class="muted small" style="margin:0">Aucune liste prévue.</p>${mgr ? '<button class="btn sm" style="margin-top:8px" data-a="list-new">＋ Nouvelle liste</button>' : ''}`)}
-      ${backlogBox()}
+      ${next ? coursesBox(next) : `${box('Prochaines courses', '<a href="#/listes">Listes</a>', `<p class="muted small" style="margin:0">Aucune liste prévue.</p>${mgr ? '<button class="btn sm" style="margin-top:8px" data-a="list-new">＋ Nouvelle liste</button>' : ''}`)}${backlogBox()}`}
       </div>${isPc() ? `<div>${weekPreview()}</div>` : ''}</div>`,
   };
 }
@@ -666,7 +707,9 @@ export function listView() {
   const l = current, mgr = isManager(), open = l.status !== 'closed', dated = l.type === 'dated';
   const real = l.items.filter((i) => !i.suggestion), done = real.filter((i) => i.status === 'bought').length;
   const meals = dated && l.meals && l.meals.length ? acc('lc_meals', { icon: I('calendar'), title: 'Repas couverts', sum: ` · ${l.meals.length}`, def: 'closed', body: `<div class="hscroll">${l.meals.map((m) => `<button class="card click" style="width:150px;padding:12px" data-a="meal-open" data-id="${m.id}" data-date="${m.date}"><span class="muted small">${esc(fmtDate(m.date, { weekday: 'short', day: 'numeric' }))} · ${SLOT[m.slot]}</span><div style="font-weight:650;line-height:1.25;margin-top:2px">${esc(m.dish)}</div></button>`).join('')}</div>` }) : '';
-  const body = !open ? `${ticketsBox(l.tickets, l.id)}${closedBody(l)}` : `${presenceLine(l)}${closeBanner(l)}${ticketsBox(l.tickets, l.id)}<div class="split"><div>
+  const nx = nextDated(), moveAll = !dated && open && mgr && nx && real.some((i) => i.status !== 'bought' && !isTemp(i.id))
+    ? `<button class="btn sec2 full" style="margin-bottom:10px" data-a="move-all" data-to="${nx.id}">${I('plus', 's')} Tout mettre dans la liste du ${esc(fmtDate(nx.date, { day: 'numeric', month: 'short' }))}</button>` : '';
+  const body = !open ? `${ticketsBox(l.tickets, l.id)}${closedBody(l)}` : `${presenceLine(l)}${moveAll}${closeBanner(l)}${ticketsBox(l.tickets, l.id)}<div class="split"><div>
       ${dated ? prepBody(l) : itemsBody(l, l.items, categoryOrder())}</div>
       <div class="side">${meals}${dated ? basePanel(l) : ''}</div></div>`;
   const shopLbl = l.status === 'shopping' ? 'Reprendre les courses' : 'Partir faire les courses';
@@ -817,6 +860,7 @@ on('click', 'shop-end', (el) => {
   const goBtn = (extra, ic, t, cls) => btnI(ic, t, `data-a="shop-end-go" data-sid="${sid || ''}" ${extra}`, cls);
   sheet(`<h3>${sid ? `Terminer chez ${esc(storeName(sid))}` : 'Terminer les courses'}</h3>
     <p class="muted">${plural(bought.length, 'article')} pris${sid ? ' ici' : ''}${left.length ? ` · ${left.length} non pris` : ''}</p>
+    ${mgr && sid && left.length && left.length <= 2 && !awayLeft ? `<button class="btn full" style="margin-bottom:10px" data-a="shop-end-go" data-sid="${sid}" data-fate="closenow">${I('check', 's')} Reporter ${left.length > 1 ? `les ${left.length}` : 'l’article'} et terminer</button>` : ''}
     ${left.length ? `${elsewhere.length ? opt('continue', 'store', 'Continuer ailleurs') : ''}
       ${!sid ? opt('keep', 'clock', 'Laisser sur la liste') : ''}
       ${mgr ? opt('closenow', 'check', current.next ? 'Reporter et clôturer' : 'Reporter (À prévoir) et clôturer') : ''}
@@ -871,7 +915,7 @@ function finishDirect(sid) {
 on('click', 'shop-end-go', (el) => {
   const scanNow = !!el.dataset.scan, noTicket = !!el.dataset.skip;
   const sid = document.querySelector('.sheet [name=allst]:checked') ? null : (Number(el.dataset.sid) || null);
-  const fate = (document.querySelector('.sheet [name=fate]:checked') || {}).value || '';
+  const fate = el.dataset.fate || (document.querySelector('.sheet [name=fate]:checked') || {}).value || '';
   const l = current;
   const real = l.items.filter((i) => !i.suggestion);
   const left = real.filter((i) => i.status === 'todo' && !isTemp(i.id));
@@ -1208,22 +1252,11 @@ on('click', 'item-save', async (el) => {
   closeSheet();
   itemUpdate(i, body);
 });
-on('click', 'item-move', async (el) => {
-  const from = current.id, id = el.dataset.id, i = current.items.find((x) => String(x.id) === id);
-  const l = await attempt(() => post(hp(`/items/${id}/move`), { list_id: Number(el.dataset.to) }));
-  if (!l) return;
-  closeSheet(); await loadSummary().catch(() => {}); refreshList(l);
-  // Annuler : remettre l'article dans la liste d'origine (retrouve par produit dans la liste de destination).
-  toastUndo(`${i ? i.name : 'Article'} déplacé`, async () => {
-    if (!i) return;
-    const dest = await attempt(() => get(hp(`/lists/${el.dataset.to}`)));
-    const moved = dest && dest.items.find((x) => x.product_id === i.product_id && !x.suggestion);
-    if (!moved) return;
-    await attempt(() => post(hp(`/items/${moved.id}/move`), { list_id: from }));
-    summary = null; await loadSummary().catch(() => {});
-    if (current && current.id === from) await refreshList(); else render();
-    toast('Article remis');
-  });
+on('click', 'item-move', (el) => {
+  const i = current.items.find((x) => String(x.id) === el.dataset.id);
+  closeSheet();
+  moveItem({ id: el.dataset.id, to: el.dataset.to, from: current.id, name: i ? i.name : 'Article', product_id: i ? i.product_id : 0 },
+    async (l) => { await loadSummary().catch(() => {}); await refreshList(l); });
 });
 // Mode courses, appui long sur un article : le prendre dans un autre magasin (choix manuel, comme l'etiquette).
 on('click', 'item-store-pick', (el) => {

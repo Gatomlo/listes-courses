@@ -111,7 +111,7 @@ export function toast(msg, isError = false, action = null) {
   }
   el.classList.toggle('err', isError);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.remove(), isError ? 4500 : action ? 4500 : 2400);
+  toastTimer = setTimeout(() => el.remove(), isError ? 4500 : action ? (action.a === 'undo-last' ? 8000 : 4500) : 2400);
 }
 
 // Valeurs d'un formulaire (champs name=...) d'un conteneur.

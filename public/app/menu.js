@@ -563,6 +563,22 @@ on('click', 'pm-save', async () => {
   closeSheet();
   toast(pm.id ? 'Repas mis à jour · liste recalculée' : isManager() ? `${pm.dish.name} ajouté · ingrédients ajoutés à la liste de la période` : 'Plat suggéré au gestionnaire');
   await afterChange();
+  if (!pm.id && isManager() && !body.list_id) offerList(body.date);
+});
+// Aucune liste ouverte ne couvre ce repas : proposer d'en creer une (les ingredients y arrivent tout seuls).
+async function offerList(date) {
+  const s = await get(hp('/lists')).catch(() => null);
+  if (!s || s.upcoming.some((l) => l.date <= date)) return;
+  const pv = await get(hp('/lists/new')).catch(() => null);
+  if (!pv) return;
+  const d = pv.date <= date ? pv.date : localDay() <= date ? localDay() : date;
+  sheet(`<h3>Aucune liste pour ce repas</h3><p class="muted">Créer la liste du ${esc(fmtDate(d, { day: 'numeric', month: 'long' }))} pour y ajouter les ingrédients ?</p>
+    <div class="row end"><button class="btn sec2" data-a="close">Non</button><button class="btn" data-a="offer-list" data-date="${d}">Créer la liste</button></div>`);
+}
+on('click', 'offer-list', async (el) => {
+  const l = await attempt(() => post(hp('/lists'), { date: el.dataset.date, recurring: true, backlogItemIds: [] }));
+  closeSheet();
+  if (l) { toast('Liste créée · ingrédients ajoutés'); await afterChange(); }
 });
 async function afterChange() {
   S.dishes = null;
