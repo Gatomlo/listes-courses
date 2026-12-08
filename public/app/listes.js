@@ -7,7 +7,7 @@ import { packBlock, unitOptions, catOptions, catSubOptions, subName, contField, 
 import { SLOT, tile, isAwake, syncWake } from './plats.js';
 import { startScan } from './scan.js';
 import { I, btnI } from './icons.js';
-import { multiAdd, micButton, looksFree, parseMulti } from './multi.js';
+import { multiAdd, micButton, looksFree, parseMulti, stem } from './multi.js';
 
 const STATUS = { prep: 'En préparation', shopping: 'En courses', closed: 'Clôturée' };
 const longDate = (d) => fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -419,6 +419,15 @@ function qtyMark(i, o = {}) {
   }
   return i.qty !== 1 ? ` <span class="faint fw4">× ${qtyText(i.qty)}</span>` : '';
 }
+// « promo Colruyt » (ou « promo » si plusieurs magasins / magasin inconnu).
+const promoWhere = (i) => { const ids = [...new Set((i.promos || []).map((p) => p.store_id))]; const st = ids.length === 1 && storeById(ids[0]); return st ? `promo ${esc(st.name)}` : 'promo'; };
+// Prix au kg / L / piece sur la ligne, quand le format change selon le magasin (comparaison possible).
+const kgPrice = (i) => {
+  const ids = Object.keys(i.unit_prices || {}).map(Number);
+  if (ids.length < 2 || i.unit_prices[i.at_store_id] == null) return '';
+  const best = i.unit_prices[i.at_store_id] === Math.min(...ids.map((x) => i.unit_prices[x]));
+  return `<span${best ? ' style="color:var(--leaf)"' : ''} title="Prix au ${i.unit_per === 'pc' ? 'pièce' : i.unit_per}">${eur(i.unit_prices[i.at_store_id])}/${i.unit_per === 'pc' ? 'pièce' : i.unit_per}</span>`;
+};
 function itemRow(i, l, o = {}) {
   // Besoin des repas sous le nom, sauf s'il est déjà affiché à côté (voir qtyMark).
   const shown = mealNeed(i) && !qtyMark(i, o).includes('×'), need = shown ? null : i.need;
@@ -432,16 +441,17 @@ function itemRow(i, l, o = {}) {
     i.origin === 'carried' ? '<span>↪ reporté</span>' : '',
     i.suggestion ? `<span style="color:var(--carrot)">${I('bulb', 's')} ${esc(i.suggested_by_name || '?')}</span>` : '',
     i.status === 'unavailable' ? `<span>${I('ban', 's')} indisponible</span>` : '',
-    i.promos && i.promos.length && open ? `<span style="color:var(--carrot)">${I('tag', 's')} promo</span>` : '',
+    i.promos && i.promos.length && open ? `<span style="color:var(--carrot)">${I('tag', 's')} ${promoWhere(i)}</span>` : '',
     i.carried_label ? `<span>→ ${i.carried_label === 'À prévoir' ? 'À prévoir' : esc(fmtDate(i.carried_label))}</span>` : '',
     !o.shop && dated && open && i.status === 'bought' ? `<span style="color:var(--leaf)">${I('check', 's')} dans le caddie</span>` : '',
+    o.shop && open && i.status === 'todo' ? kgPrice(i) : '',
     o.shop && storeById(i.at_store_id) && (o.allStores || (o.here && i.at_store_id !== o.here)) ? `<span style="color:${esc(storeById(i.at_store_id).color)}" title="Conseillé chez ${esc(storeById(i.at_store_id).name)}">● ${esc(storeById(i.at_store_id).name)}</span>` : '',
   ].join('');
   // Preparation / « A prevoir » : un seul detail sous le nom (suggestion, indisponible, plat, besoin ou note) ; le reste est dans la fiche.
   const one = i.suggestion ? `<span style="color:var(--carrot)">${I('bulb', 's')} ${esc(i.suggested_by_name || '?')}</span>`
     : i.status === 'unavailable' ? `<span>${I('ban', 's')} indisponible</span>`
     : i.from && i.from.length ? `<span>${I('bowl', 's')} ${esc(i.from.length > 1 ? `${i.from[0]} +${i.from.length - 1}` : i.from[0])}${need ? ` · ${esc(need)}` : ''}</span>`
-    : need ? `<span>${esc(need)}</span>` : i.note ? `<span>${I('note', 's')} ${esc(i.note)}</span>` : '';
+    : need ? `<span>${esc(need)}</span>` : i.note ? `<span>${I('note', 's')} ${esc(i.note)}</span>` : kgPrice(i);
   const simple = !o.shop && open;
   const check = o.shop && open && !i.suggestion
     ? `<button class="chk${i.status === 'bought' ? ' on' : ''}" data-a="item-check" data-id="${i.id}" aria-label="Acheté">${I('check')}</button>` : '';
@@ -462,7 +472,7 @@ function itemRow(i, l, o = {}) {
   const swipe = o.shop && open && mgr && i.status === 'todo' && !i.suggestion && !isTemp(i.id);
   const html = `<div class="item line1${i.suggestion ? ' pending' : ''}${i.status === 'bought' && open ? ' done' : ''}${i.deleted ? ' gone' : ''}" id="it${i.id}">${check}
     <div class="grow nm${tap ? ' click' : ''}" ${tap ? `data-a="item" data-id="${i.id}"` : ''}${o.shop && open && tap && i.status === 'todo' && !isTemp(i.id) ? ` data-hold="item-store-pick" data-id="${i.id}"` : ''}><span class="t">${esc(i.name)}${qtyMark(i, o)}${noPrice ? ` <span class="noprice" title="Aucun prix connu" aria-label="Aucun prix connu">${I('unknown', 's')}</span>` : ''}</span>
-      ${simple ? (one ? `<span class="meta">${one}</span>` : '') : `<span class="meta">${meta || `<span>${esc(i.unit)}</span>`}</span>`}</div>${right || (simple && i.promos && i.promos.length ? '<span class="pill p-carrot">promo</span>' : '')}</div>`;
+      ${simple ? (one ? `<span class="meta">${one}</span>` : '') : `<span class="meta">${meta || `<span>${esc(i.unit)}</span>`}</span>`}</div>${right || (simple && i.promos && i.promos.length ? `<span class="pill p-carrot" title="Promo en cours">${promoWhere(i)}</span>` : '')}</div>`;
   // Gestionnaire en courses : balayer vers la gauche pour retirer (swipe.js).
   return swipe ? `<div class="swipe"><button class="swipe-del" data-a="shop-del" data-id="${i.id}" tabindex="-1">${I('trash', 's')} Retirer</button>${html.replace('class="item line1', 'data-swipe="1" class="item line1')}</div>` : html;
 }
@@ -639,8 +649,21 @@ function prepBody(l) {
     return `<div class="rayon"><span class="dot" style="background:${esc(s.color)}"></span><b style="color:var(--ink)">${esc(s.name)}</b><span class="n">${plural(its.length, 'article')}${p && !only ? ` · <b class="price" style="color:var(--ink)">≈ ${eur(p.itemsTotal)}</b>` : ''}${none && !only ? ` <span class="pill p-carrot">${none} sans prix</span>` : ''}</span></div>
       <div class="group">${rowsWithSubs(its, s, (i) => itemRow(i, l, { prep: true }), true)}</div>`;
   }).join('');
-  return `${estBar(l)}${sugg.length ? `<div class="rayon" style="color:var(--carrot)">${I('bulb', 's')} Suggestions à valider<span class="n">${sugg.length}</span></div><div class="group">${sugg.map((i) => itemRow(i, l)).join('')}</div>` : ''}
-    ${blocks}
+  const byRayon = S.q[`view${l.id}`] === 'rayon';
+  const rayBlocks = () => {
+    const known = new Set(categoryOrder());
+    const cids = [...categoryOrder(), ...new Set(rest.map((i) => i.category_id).filter((c) => !known.has(c)))];
+    return cids.map((cid) => {
+      const its = rest.filter((i) => i.category_id === cid).sort((a, b) => subRank(a, null) - subRank(b, null) || a.name.localeCompare(b.name, 'fr'));
+      if (!its.length) return '';
+      const key = `rc${l.id}_${cid}`, sum = its.reduce((n, i) => n + ((i.paid != null ? i.paid : (i.prices || {})[i.at_store_id]) || 0) * i.qty, 0);
+      return `<button class="rayon" data-a="cart-toggle" data-k="${key}">${esc(catName(cid))}<span class="n">${its.length}${sum ? ` · ≈ ${eur(sum)}` : ''} ${I(S.q[key] ? 'down' : 'up', 's')}</span></button>
+        ${S.q[key] ? '' : `<div class="group">${rowsWithSubs(its, null, (i) => itemRow(i, l, { prep: true }), true)}</div>`}`;
+    }).join('');
+  };
+  const viewSeg = rest.length > 1 ? `<div class="seg" style="margin-bottom:10px"><button class="${byRayon ? '' : 'on'}" data-a="prep-view" data-id="${l.id}" data-v="store">Par magasin</button><button class="${byRayon ? 'on' : ''}" data-a="prep-view" data-id="${l.id}" data-v="rayon">Par rayon</button></div>` : '';
+  return `${estBar(l)}${viewSeg}${sugg.length ? `<div class="rayon" style="color:var(--carrot)">${I('bulb', 's')} Suggestions à valider<span class="n">${sugg.length}</span></div><div class="group">${sugg.map((i) => itemRow(i, l)).join('')}</div>` : ''}
+    ${byRayon ? rayBlocks() : blocks}
     ${!l.items.length ? `<div class="empty">${I('basket', 'l')}<p>Liste vide. ${isManager() ? 'Ajoutez un article ci-dessous.' : 'Suggérez un article ci-dessous.'}</p></div>` : ''}
     ${unav.length ? `<div class="rayon">Indisponibles<span class="n">${unav.length}</span></div><div class="group">${unav.map((i) => itemRow(i, l)).join('')}</div>` : ''}`;
 }
@@ -661,6 +684,7 @@ function itemsBody(l, items, order, o = {}) {
       ${S.q[key] && o.cartNoPrice ? `<p class="muted small" style="margin:-2px 4px 6px">${plural(o.cartNoPrice, 'article')} sans prix connu : non compté${o.cartNoPrice > 1 ? 's' : ''}.</p>` : ''}
       ${S.q[key] ? `<div class="group">${cart.map((i) => itemRow(i, l, o)).join('')}</div>` : ''}` : ''}`;
 }
+on('click', 'prep-view', (el) => { S.q[`view${el.dataset.id}`] = el.dataset.v; render(); });
 on('click', 'cart-toggle', (el) => { S.q[el.dataset.k] = !S.q[el.dataset.k]; render(); });
 const others = (l) => [...new Set((S.presence || []).filter((u) => u.listId === l.id && u.id !== S.me.id).map((u) => u.name))];
 const presenceLine = (l) => { const o = others(l); return o.length ? `<p class="row small muted" style="margin:0 2px 10px"><span class="avatar" style="--c:var(--plum)">${esc(o[0][0])}</span>${esc(o.join(', '))} ${o.length > 1 ? 'sont' : 'est'} aussi sur cette liste</p>` : ''; };
@@ -683,7 +707,7 @@ export function listView() {
   return {
     title: !dated ? 'À prévoir' : shortTitle(l), back: '#/listes',
     sub: !dated ? 'Liste permanente, sans date' : open ? `${real.length - done} à prendre sur ${real.length}` : STATUS[l.status],
-    right: dated && mgr ? `<button class="ib" data-a="list-menu" aria-label="Actions de la liste">${I('more')}</button>` : '',
+    right: `${open && real.length ? `<button class="ib" data-a="list-share" aria-label="Partager la liste" title="Partager la liste">${I('share')}</button>` : ''}${dated && mgr ? `<button class="ib" data-a="list-menu" aria-label="Actions de la liste">${I('more')}</button>` : ''}`,
     body,
     dock: open ? `<button class="addbar" data-a="add-open">${I('plus')}<span class="grow">${mgr ? 'Ajouter un article' : 'Suggérer un article'}</span>${I('search', 's')}</button>
       ${dated && real.length ? `<button class="btn" data-a="shop-pick" data-id="${l.id}" aria-label="${shopLbl}" title="${shopLbl}">${I('cart')}</button>` : ''}` : null,
@@ -973,9 +997,9 @@ function closedBody(l) {
 
 // ---------- Ajout avec recherche dans le catalogue ----------
 function matches(q) {
-  const n = norm(q).trim();
+  const n = stem(q.trim());
   if (!n) return [];
-  return S.products.filter((p) => norm(p.name).includes(n)).sort((a, b) => norm(a.name).indexOf(n) - norm(b.name).indexOf(n)).slice(0, 6);
+  return S.products.filter((p) => stem(p.name).includes(n)).sort((a, b) => stem(a.name).indexOf(n) - stem(b.name).indexOf(n)).slice(0, 6);
 }
 // Liste datee passee et non cloturee : demander s'il faut la cloturer (nouvelle liste) ou continuer dessus.
 // Resout { list_id } (nouvelle liste), {} (continuer) ou null (annule / echec).
@@ -1150,7 +1174,15 @@ on('click', 'item-store-pick', (el) => {
   const i = current.items.find((x) => String(x.id) === el.dataset.id);
   if (!i) return;
   const here = i.at_store_id;
-  sheet(`<h3>${esc(i.name)}</h3><p class="muted">Prendre cet article chez :</p><div class="opt">${activeStores().map((st) => `<button data-a="item-store-set" data-id="${i.id}" data-sid="${st.id}"><span class="dot" style="background:${esc(st.color)}"></span> ${esc(st.name)}${st.id === here ? ' ✓' : ''}${i.prices && i.prices[st.id] != null ? ` · ≈ ${eur(i.prices[st.id] * i.qty)}` : ''}</button>`).join('')}</div>`);
+  sheet(`<h3>${esc(i.name)}</h3><button class="btn sec2 full" data-a="item-missing" data-id="${i.id}" style="margin-bottom:8px">${I('ban', 's')} Introuvable : à reporter</button><p class="muted">Ou le prendre chez :</p><div class="opt">${activeStores().map((st) => `<button data-a="item-store-set" data-id="${i.id}" data-sid="${st.id}"><span class="dot" style="background:${esc(st.color)}"></span> ${esc(st.name)}${st.id === here ? ' ✓' : ''}${i.prices && i.prices[st.id] != null ? ` · ≈ ${eur(i.prices[st.id] * i.qty)}` : ''}</button>`).join('')}</div>`);
+});
+// Introuvable : l'article reste dans la liste, marqué indisponible (reporté à la clôture), « Annuler » le remet.
+on('click', 'item-missing', (el) => {
+  const i = current.items.find((x) => String(x.id) === el.dataset.id);
+  closeSheet();
+  if (!i) return;
+  itemUpdate(i, { status: 'unavailable' });
+  toastUndo(`${i.name} : introuvable, reporté`, async () => { await itemUpdate(i, { status: 'todo' }); });
 });
 on('click', 'item-store-set', (el) => {
   const i = current.items.find((x) => String(x.id) === el.dataset.id);
@@ -1180,6 +1212,16 @@ on('click', 'list-menu', () => {
     <button class="btn sec2 full" data-a="list-status" data-s="${l.status === 'prep' ? 'shopping' : 'prep'}">${l.status === 'prep' ? 'Commencer les courses' : 'Repasser en préparation'}</button>
     <button class="btn full" style="margin-top:8px" data-a="list-close">Clôturer la liste</button>
     <button class="btn sec2 full danger-t" style="margin-top:8px" data-a="list-del">Supprimer la liste</button>`);
+});
+// Partager la liste en texte (message, note…) : feuille de partage du telephone, sinon copie.
+on('click', 'list-share', async () => {
+  const l = current, its = l.items.filter((i) => !i.suggestion && i.status !== 'bought' && i.status !== 'unavailable');
+  const known = new Set(categoryOrder());
+  const cids = [...categoryOrder(), ...new Set(its.map((i) => i.category_id).filter((c) => !known.has(c)))];
+  const lines = cids.flatMap((cid) => { const g = its.filter((i) => i.category_id === cid); return g.length ? [`${catName(cid)} :`, ...g.map((i) => `• ${amountLabel(i) ? `${amountLabel(i)} ` : i.qty !== 1 ? `${qtyText(i.qty)} × ` : ''}${i.name}${i.note ? ` (${i.note})` : ''}`), ''] : []; });
+  const text = `${l.type === 'backlog' ? 'À prévoir' : `Courses du ${fmtDate(l.date, { weekday: 'long', day: 'numeric', month: 'long' })}`}\n\n${lines.join('\n').trim()}`;
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('Liste copiée'); } catch { toast('Copie impossible', true); }
 });
 on('click', 'list-date', async () => {
   const date = document.querySelector('.sheet [name=date]').value;

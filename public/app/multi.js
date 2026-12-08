@@ -23,9 +23,11 @@ async function aiEntries(text) {
     return (r.items || []).map((i) => ({ qty: i.qty || 1, name: i.name })).filter((i) => i.name);
   } catch { return null; }
 }
+// Singulier / pluriel : « tomates » et « tomate » sont le meme produit (accents et casse deja ignores).
+export const stem = (t) => norm(t).split(/\s+/).map((w) => (w.length > 3 ? w.replace(/(s|x)$/, '') : w)).join(' ');
 function match(name) {
-  const n = norm(name);
-  return S.products.find((p) => norm(p.name) === n) || S.products.find((p) => norm(p.name).startsWith(n)) || S.products.find((p) => norm(p.name).includes(n)) || null;
+  const n = norm(name), st = stem(name);
+  return S.products.find((p) => norm(p.name) === n) || S.products.find((p) => stem(p.name) === st) || S.products.find((p) => norm(p.name).startsWith(n)) || S.products.find((p) => norm(p.name).includes(n)) || null;
 }
 
 // Rayon propose pour un produit nouveau : celui du produit connu qui partage le plus de mots, sinon le premier.
@@ -53,6 +55,14 @@ export async function multiAdd(listId, text, after) {
   if (!entries.length) return false;
   if (!S.products) await loadProducts();
   entries.forEach((e) => { e.product = match(e.name); if (!e.product) e.rayon = guessRayon(e.name); });
+  // Rayon des produits nouveaux : l'IA (si configuree et en ligne) sinon le produit voisin ; reste modifiable dans l'apercu.
+  const fresh = entries.filter((e) => !e.product);
+  if (fresh.length && S.house?.ai && net.online) {
+    try {
+      const r = await Promise.race([post(hp('/ai/rayons'), { names: fresh.map((e) => e.name) }, { timeout: 8000 }), new Promise((_, no) => setTimeout(() => no(new Error('délai')), 8000))]);
+      (r.rayons || []).forEach((v, k) => { if (v) fresh[k].rayon = v; });
+    } catch { /* repli : produit voisin */ }
+  }
   pending = { listId, entries, after };
   // Un seul produit connu : ajout direct ; sinon apercu.
   if (entries.length === 1 && entries[0].product) { await commit(); return true; }
