@@ -27,7 +27,7 @@ export async function loadSummary() {
   [summary, promos] = await Promise.all([get(hp('/lists')), get(hp('/promos')).catch(() => promos)]);
   // PC : la place permet d'afficher le contenu de la prochaine liste et le menu de la semaine.
   const n = summary.upcoming.find((l) => !overdue(l));
-  [backlogList, habits] = await Promise.all([get(hp(`/lists/${summary.backlog.id}`)).catch(() => backlogList), get(hp('/habits')).catch(() => habits)]);
+  backlogList = await get(hp(`/lists/${summary.backlog.id}`)).catch(() => backlogList);
   [nextList, week] = await Promise.all([n && isPc() ? get(hp(`/lists/${n.id}`)).catch(() => null) : null,
     get(hp(`/menu?from=${localDay()}&days=${isPc() ? 7 : 2}`)).catch(() => null)]);
 }
@@ -149,13 +149,12 @@ function backlogInner() {
     const t = `${esc(i.name)}${amountLabel(i) ? ` ${esc(amountLabel(i))}` : i.qty !== 1 ? ` × ${qtyText(i.qty)}` : ''}`;
     return canMove && !isTemp(i.id) ? `<button class="pill click" data-a="pill-move" data-id="${i.id}" data-pid="${i.product_id}" data-to="${nx.id}" aria-label="Ajouter ${esc(i.name)} à la liste du ${esc(fmtDate(nx.date))}">${I('plus', 's')} ${t}</button>` : `<span class="pill">${t}</span>`;
   };
-  return `${items.length ? `<div class="pills">${items.slice(0, 14).map(pill).join('')}${items.length > 14 ? `<span class="pill">+${items.length - 14}</span>` : ''}</div>` : `<p class="muted small" style="margin:0">Rien pour l’instant.</p>`}
-    ${habits.length ? `<div class="muted small" style="margin:12px 2px 6px">Peut-être à racheter</div><div class="pills">${habits.map((x) => `<span class="pill"><button class="pill click" style="padding:0;background:none" data-a="habit-add" data-pid="${x.product_id}" title="Acheté tous les ${x.every_days} jours environ, dernière fois le ${esc(fmtDate(x.last_date))}">${I('plus', 's')} ${esc(x.name)}</button><button class="ib" style="width:22px;height:22px;min-width:0" data-a="habit-no" data-pid="${x.product_id}" aria-label="Écarter ${esc(x.name)}" title="Pas utile">${I('x', 's')}</button></span>`).join('')}</div>` : ''}`;
+  return `${items.length ? `<div class="pills">${items.slice(0, 14).map(pill).join('')}${items.length > 14 ? `<span class="pill">+${items.length - 14}</span>` : ''}</div>` : `<p class="muted small" style="margin:0">Rien pour l’instant.</p>`}`;
 }
 const backlogBox = () => box('À prévoir', `<a href="#/listes/${summary.backlog.id}">Voir</a>`, backlogInner(), 'backlog-c');
 // Une seule liste en vue : « À prévoir » est dans le même bloc que les prochaines courses.
 const coursesBox = (next) => box('Prochaines courses', '<a href="#/listes">Listes</a>',
-  nextOne(next) + (backlogItems().length || habits.length ? `<div class="box-sub"><span class="muted small">À prévoir</span><a class="small" href="#/listes/${summary.backlog.id}">Voir</a></div>${backlogInner()}` : ''));
+  nextOne(next) + (backlogItems().length ? `<div class="box-sub"><span class="muted small">À prévoir</span><a class="small" href="#/listes/${summary.backlog.id}">Voir</a></div>${backlogInner()}` : ''));
 // Déplace un article d'une liste a une autre, avec « Annuler ».
 async function moveItem({ id, to, from, name, product_id }, after) {
   const l = await attempt(() => post(hp(`/items/${id}/move`), { list_id: Number(to) }));
