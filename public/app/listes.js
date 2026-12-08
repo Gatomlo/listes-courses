@@ -196,58 +196,56 @@ on('click', 'habit-add', async (el) => {
   toast(isManager() ? 'Ajouté à « À prévoir »' : 'Suggestion envoyée au gestionnaire');
   await loadSummary(); render();
 });
-// Bouton ＋ → Article : saisie, puis destination (la derniere utilisee en bouton principal), puis on enchaine.
-let qa = null, qaCount = 0; // { text, list }
+// Bouton ＋ → Article : un seul ecran (produit, quantite, destination), puis on enchaine.
+// Depuis une liste ouverte : ajout a cette liste. Sinon : « À prévoir » ou « Courses » (prochaine liste).
+let qaCount = 0;
 const qaPref = () => { try { return localStorage.getItem('cabas-qa-dest') || ''; } catch { return ''; } };
-async function qaDest(text) {
-  const s = await attempt(() => get(hp('/lists')));
-  if (!s) return;
-  summary = s;
-  const l = nextDated(), mgr = isManager();
-  qa = { text, list: l };
-  const entries = parseMulti(text), n = entries.length;
-  const listOpt = l ? { to: 'list', label: `Liste du ${fmtDate(l.date, { day: 'numeric', month: 'short' })}`, icon: 'basket' } : mgr ? { to: 'new', label: 'Nouvelle liste', icon: 'basket' } : null;
-  const backOpt = { to: 'backlog', label: 'À prévoir', icon: 'clock' };
-  const [main, other] = listOpt && qaPref() !== 'backlog' ? [listOpt, backOpt] : listOpt ? [backOpt, listOpt] : [backOpt, null];
-  sheet(`<h3>${mgr ? 'Ajouter' : 'Suggérer'} ${n > 1 ? `${n} articles` : esc(entries[0].name)}</h3>
-    <button class="btn full" data-a="qa-to" data-to="${main.to}">${I(main.icon, 's')} ${esc(main.label)}</button>
-    ${other ? `<div style="text-align:center;margin-top:10px"><button class="linkbtn" data-a="qa-to" data-to="${other.to}">Plutôt ${esc(other.label)}</button></div>` : ''}`);
-}
+const qaCtx = () => (S.route[0] === 'liste' && current && current.status !== 'closed' ? current : null);
 function qaSheet() {
-  sheet(`<h3>${isManager() ? 'Ajouter un article' : 'Suggérer un article'}${qaCount ? ` · ${qaCount} ajouté${qaCount > 1 ? 's' : ''}` : ''}</h3>
+  const mgr = isManager(), ctx = qaCtx();
+  sheet(`<h3>${mgr ? 'Ajouter un article' : 'Suggérer un article'}${qaCount ? ` · ${qaCount} ajouté${qaCount > 1 ? 's' : ''}` : ''}</h3>
     <div class="addbox"><div class="row"><input class="txt grow" id="qa-q" autocomplete="off" autofocus placeholder="Produit, ou plusieurs : lait, 2 beurre…" data-in="qa-q" data-enter="qa-next">${micButton('qa-q')}</div><div id="qa-ac"></div></div>
     <div class="row" style="margin-top:10px"><span class="grow">Quantité</span><button class="btn sm sec2" data-a="qty" data-d="-1" aria-label="Moins">−</button><input class="txt w5 c" name="qty" inputmode="decimal" value="1"><button class="btn sm sec2" data-a="qty" data-d="1" aria-label="Plus">＋</button></div>
-    <div class="row end"><button class="btn sec2" data-a="close">${qaCount ? 'Terminé' : 'Annuler'}</button><button class="btn" data-a="qa-next">Continuer</button></div>`);
+    <div class="row gap" style="margin-top:14px"><button class="btn sec2" style="flex:1" data-a="close">${qaCount ? 'Terminé' : 'Annuler'}</button>
+      ${ctx ? `<button class="btn" style="flex:2" data-a="qa-go" data-to="cur">Ajouter</button>`
+        : `<button class="btn sec2" style="flex:1" data-a="qa-go" data-to="backlog">À prévoir</button><button class="btn" style="flex:1" data-a="qa-go" data-to="list">Courses</button>`}</div>`);
 }
 export function quickArticle() { qaCount = 0; qaSheet(); }
 on('input', 'qa-q', async (el) => {
   if (!S.products) await loadProducts();
   const q = el.value.trim(), ms = q.includes(',') ? [] : matches(q);
-  document.getElementById('qa-ac').innerHTML = q && ms.length ? `<div class="ac">${ms.map((p) => `<button data-a="qa-pick" data-name="${esc(p.name)}"><span class="grow">${esc(p.name)}</span><span class="muted">${esc(catName(p.category_id))}</span></button>`).join('')}</div>` : '';
+  document.getElementById('qa-ac').innerHTML = q && ms.length && !ms.some((p) => norm(p.name) === norm(q)) ? `<div class="ac">${ms.map((p) => `<button data-a="qa-pick" data-name="${esc(p.name)}"><span class="grow">${esc(p.name)}</span><span class="muted">${esc(catName(p.category_id))}</span></button>`).join('')}</div>` : '';
 });
-on('click', 'qa-pick', (el) => { const i = document.getElementById('qa-q'); i.value = el.dataset.name; qaNext(); });
-on('click', 'qa-next', () => qaNext());
-function qaNext() {
-  const i = document.getElementById('qa-q');
-  const name = i ? i.value.trim() : '';
-  if (!name) return;
-  const q = wantedQty();
-  qaDest(!name.includes(',') && q !== 1 && !/^\d/.test(name) ? `${qtyText(q)} ${name}` : name);
-}
-on('click', 'qa-to', async (el) => {
-  if (!qa) return;
-  const { text } = qa; let { list } = qa;
-  const to = el.dataset.to;
-  try { localStorage.setItem('cabas-qa-dest', to === 'backlog' ? 'backlog' : 'list'); } catch { /* ignore */ }
-  closeSheet();
-  if (to === 'new') {
-    const pv = await attempt(() => get(hp('/lists/new')));
-    if (!pv) return;
-    list = await attempt(() => post(hp('/lists'), { date: pv.date, recurring: true, backlogItemIds: [] }));
-    if (!list) return;
-    toast(`Liste du ${fmtDate(pv.date, { day: 'numeric', month: 'long' })} créée`);
+// Toucher une suggestion remplit le champ : on peut encore regler la quantite avant de choisir ou ajouter.
+on('click', 'qa-pick', (el) => { const i = document.getElementById('qa-q'); i.value = el.dataset.name; document.getElementById('qa-ac').innerHTML = ''; i.focus(); });
+// Entree : destination habituelle.
+on('click', 'qa-next', () => { const c = qaCtx(); document.querySelector(`.sheet [data-a="qa-go"][data-to="${c ? 'cur' : qaPref() === 'backlog' ? 'backlog' : 'list'}"]`)?.click(); });
+on('click', 'qa-go', async (el) => {
+  const i = document.getElementById('qa-q'), name = i ? i.value.trim() : '';
+  if (!name) { i?.focus(); return; }
+  const q = wantedQty(), to = el.dataset.to;
+  const text = !name.includes(',') && q !== 1 && !/^\d/.test(name) ? `${qtyText(q)} ${name}` : name;
+  if (to !== 'cur') { try { localStorage.setItem('cabas-qa-dest', to); } catch { /* ignore */ } }
+  let lid;
+  if (to === 'cur') lid = current.id;
+  else {
+    const s = await attempt(() => get(hp('/lists')));
+    if (!s) return;
+    summary = s;
+    if (to === 'backlog') lid = s.backlog.id;
+    else {
+      let l = nextDated();
+      if (!l && isManager()) {
+        const pv = await attempt(() => get(hp('/lists/new')));
+        if (!pv) return;
+        l = await attempt(() => post(hp('/lists'), { date: pv.date, recurring: true, backlogItemIds: [] }));
+        if (!l) return;
+        toast(`Liste du ${fmtDate(pv.date, { day: 'numeric', month: 'long' })} créée`);
+      }
+      lid = l ? l.id : s.backlog.id; // membre sans liste : « À prévoir »
+    }
   }
-  const lid = to === 'backlog' ? summary.backlog.id : list.id;
+  closeSheet();
   const ok = await multiAdd(lid, text, async () => {
     qaCount += 1;
     await loadSummary().catch(() => {});
