@@ -18,7 +18,6 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 
 let summary = null;   // GET /lists
 let promos = [];      // GET /promos (accueil)
-let habits = [];       // « peut-etre a racheter »
 let backlogList = null; // contenu de « À prévoir » (accueil)
 let nextList = null, week = null; // PC : apercu de la prochaine liste ; repas des jours a venir (7 sur PC, 2 sur telephone)
 let current = null;   // liste affichee (GET /lists/:id)
@@ -184,17 +183,6 @@ on('click', 'move-all', async (el) => {
     for (const pid of pids) { const m = dest && dest.items.find((x) => x.product_id === pid && !x.suggestion); if (m) await attempt(() => post(hp(`/items/${m.id}/move`), { list_id: from })); }
     await loadSummary().catch(() => {}); await refreshList(); toast('Articles remis');
   });
-});
-on('click', 'habit-no', async (el) => {
-  const r = await attempt(() => post(hp(`/habits/${el.dataset.pid}/dismiss`)));
-  if (r === undefined) return;
-  habits = habits.filter((x) => x.product_id !== Number(el.dataset.pid)); render();
-});
-on('click', 'habit-add', async (el) => {
-  const r = await attempt(() => sync(S.me.householdId, [newOp({ type: 'item.add', list_id: summary.backlog.id, product_id: Number(el.dataset.pid), qty: 1 })]));
-  if (r === undefined) return;
-  toast(isManager() ? 'Ajouté à « À prévoir »' : 'Suggestion envoyée au gestionnaire');
-  await loadSummary(); render();
 });
 // Bouton ＋ → Article : un seul ecran (produit, quantite, destination), puis on enchaine.
 // Depuis une liste ouverte : ajout a cette liste. Sinon : « À prévoir » ou « Courses » (prochaine liste).
@@ -1025,81 +1013,11 @@ on('click', 'add-open', async () => {
   }
   quickArticle();
 });
-on('input', 'add-q', (el) => {
-  const pick = document.getElementById('add-pick');
-  if (pick) pick.innerHTML = '';
-  const q = el.value.trim(), ms = q.includes(',') ? [] : matches(q);
-  if (q.includes(',')) { const n = q.split(',').filter((x) => x.trim()).length; document.getElementById('add-ac').innerHTML = `<div class="ac"><button data-a="add-first"><b>Ajouter ${n} article${n > 1 ? 's' : ''}</b></button></div>`; return; }
-  document.getElementById('add-ac').innerHTML = q ? `<div class="ac">${ms.map((p) => `<button data-a="add-item" data-id="${p.id}"><span class="grow">${esc(p.name)}</span><span class="muted">${esc(catName(p.category_id))}</span></button>`).join('')}
-    ${ms.some((p) => norm(p.name) === norm(q)) ? '' : `<button data-a="add-new"><b>＋ Créer « ${esc(q)} » dans les produits</b></button>`}</div>` : '';
-});
-let newQty = 1;
 const wantedQty = () => {
   const el = document.querySelector('.sheet [name=qty]');
-  const v = el ? Number(String(el.value).replace(',', '.')) : newQty;
+  const v = el ? Number(String(el.value).replace(',', '.')) : 1;
   return v > 0 ? v : 1;
 };
-async function addItem(product_id, amount = wantedQty(), inUnit = '') {
-  const p = S.products.find((x) => x.id === product_id) || { name: '?' };
-  const qty = inUnit ? toPacks(p, amount, inUnit) : amount;
-  await runOps([newOp({ type: 'item.add', list_id: current.id, product_id, qty: amount, in_unit: inUnit || undefined })], (l) => {
-    const ex = isManager() && l.items.find((i) => i.product_id === product_id && !i.suggestion);
-    if (ex) { ex.qty += qty; ex.qty_unit = ex.qty_unit || baseUnit(inUnit); return; }
-    const sid = p.best_store_id || (activeStores()[0] || {}).id;
-    l.items.push({ id: `tmp-${Date.now()}`, product_id, name: p.name, category_id: p.category_id, unit: p.unit, qty, qty_unit: baseUnit(inUnit), origin: 'manual', status: 'todo',
-      suggestion: isManager() ? null : 'pending', suggested_by: S.me.id, suggested_by_name: S.me.name, prices: {}, promos: [], at_store_id: sid, best_store_id: sid });
-  });
-  toast(isManager() ? `${p.name} ajouté` : 'Suggestion envoyée au gestionnaire');
-  const q = document.getElementById('add-q');
-  if (q) { q.value = ''; document.getElementById('add-ac').innerHTML = ''; document.getElementById('add-pick').innerHTML = ''; document.querySelector('.sheet [name=qty]').value = '1'; q.focus(); }
-}
-// Produit qui permet plusieurs unites : choisir l'unite avant d'ajouter ; sinon ajout direct.
-function pickProduct(id) {
-  const p = S.products.find((x) => x.id === id), ac = document.getElementById('add-pick');
-  if (!ac || !p || unitChoices(p).length < 2) { addItem(id); return; }
-  document.getElementById('add-q').value = p.name;
-  document.getElementById('add-ac').innerHTML = '';
-  ac.innerHTML = `<div style="margin-top:8px"><b>${esc(p.name)}</b><span class="muted small"> · quantité en</span>${unitChips(p, '')}
-    <button class="btn full" data-a="add-picked" data-id="${p.id}" style="margin-top:8px">${I('plus', 's')} Ajouter</button></div>`;
-}
-on('click', 'add-item', (el) => pickProduct(Number(el.dataset.id)));
-on('click', 'add-picked', (el) => addItem(Number(el.dataset.id), wantedQty(), (document.querySelector('.sheet [name=in_unit]') || {}).value || ''));
-on('click', 'add-first', () => {
-  const q = document.getElementById('add-q').value.trim();
-  // Plusieurs articles d'un coup (virgules) : apercu puis ajout.
-  if (q.includes(',') || looksFree(q)) { closeSheet(); multiAdd(current.id, q, () => refreshList()); return; }
-  const picked = document.querySelector('.sheet [data-a="add-picked"]');
-  if (picked) { picked.click(); return; }
-  const ms = matches(q);
-  if (ms.length) pickProduct(ms[0].id); else if (q) document.querySelector('[data-a=add-new]')?.click();
-});
-on('click', 'add-new', () => {
-  newQty = wantedQty();
-  const q = document.getElementById('add-q').value.trim();
-  sheet(`<h3>Nouveau produit</h3><p class="muted small">Ajouté aux produits du foyer, puis à la liste.</p>
-    <label class="muted">Nom</label><input class="txt" name="name" value="${esc(q)}">
-    <label class="muted">Rayon</label><select class="txt" name="rayon">${catSubOptions()}</select>
-    ${packBlock(`<label class="muted">Emballage</label><select class="txt" name="unit">${unitOptions('paquet')}</select>`, contField())}
-    <div class="row end"><button class="btn" data-a="add-new-ok">Créer et ajouter</button></div>`);
-});
-on('click', 'add-new-ok', async () => {
-  const f = formData(document.querySelector('.sheet'));
-  const name = f.name.trim();
-  if (!name) return;
-  closeSheet();
-  const known = S.products.find((p) => norm(p.name) === norm(name));
-  if (known) { await addItem(known.id, newQty); return; }
-  // Un seul envoi : le serveur cree le produit puis l'ajoute a la liste (marche aussi sans reseau).
-  const tmpId = `tmp-p${Date.now()}`, qty = newQty, [catS, subS] = String(f.rayon).split(':'), cat = Number(catS), sub = subS ? Number(subS) : null;
-  await runOps([newOp({ type: 'product.add', name, rayon: f.rayon, unit: f.unit, cont_n: f.cont_n, cont_u: f.cont_u, list_id: current.id, qty })], (l) => {
-    S.products.push({ id: tmpId, name, category_id: cat, subcategory_id: sub, unit: f.unit, prices: {}, best_store_id: null });
-    const sid = (activeStores()[0] || {}).id;
-    l.items.push({ id: `tmp-${Date.now()}`, product_id: tmpId, name, category_id: cat, subcategory_id: sub, unit: f.unit, qty, origin: 'manual', status: 'todo',
-      suggestion: isManager() ? null : 'pending', suggested_by: S.me.id, suggested_by_name: S.me.name, prices: {}, promos: [], at_store_id: sid, best_store_id: null });
-  });
-  toast(isManager() ? `${name} créé et ajouté` : 'Suggestion envoyée au gestionnaire');
-  if (net.online) loadProducts().catch(() => {}); // sans reseau : le produit temporaire reste dans la liste locale
-});
 
 // ---------- Coche, suggestions ----------
 on('click', 'item-check', async (el) => {
