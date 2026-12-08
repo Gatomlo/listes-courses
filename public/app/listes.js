@@ -809,7 +809,7 @@ export function storeListView(sid) {
     <span class="grow">${!hidden.length ? 'Articles des autres magasins affichés' : shown.length ? `${shown.length} autre${shown.length > 1 ? 's' : ''} magasin${shown.length > 1 ? 's' : ''} affiché${shown.length > 1 ? 's' : ''} · ${hiddenN} masqué${hiddenN > 1 ? 's' : ''}` : `Seulement ce magasin · ${hiddenN} masqué${hiddenN > 1 ? 's' : ''}`}</span>${I('down', 's')}</button>` : '';
   const endLbl = all ? 'Terminer les courses' : `Terminer chez ${s.name}`;
   return {
-    title: s.name, titleAct: stores.length > 1 ? 'shop-switch' : '', titleLabel: 'Changer de magasin', back: `#/listes/${l.id}`, noNav: true, sub: `Courses du ${shortTitle(l)}${isAwake() ? ' · écran allumé' : ''}`,
+    title: s.name, titleAct: stores.length > 1 ? 'shop-switch' : '', titleLabel: 'Changer de magasin', back: '#/listes', noNav: true, sub: `Courses du ${shortTitle(l)}${isAwake() ? ' · écran allumé' : ''}`,
     right: `<a class="ib" href="#/listes/${l.id}" aria-label="Modifier la liste" title="Modifier la liste">${I('edit')}</a><button class="ib" data-a="shop-menu" aria-label="Voir le menu" title="Voir le menu">${I('bowl')}</button>`,
     body: `<div class="shop">
       <div class="shopbar2" style="--c:${esc(s.color)}"><b>${done.length}/${items.length}</b><div class="prog"><i style="width:${pct}%"></i></div><span class="cartsum" title="Total des articles dans le caddie (prix payé, sinon prix estimé)"><b class="price">${done.length && !cartReal ? '≈ ' : ''}${eur(cartTotal)}</b><small>${done.length ? 'dans le caddie' : 'caddie vide'} · sur ≈ ${eur(total)}</small></span>
