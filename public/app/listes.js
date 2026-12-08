@@ -84,38 +84,9 @@ on('click', 'ticket-skip', async (el) => {
 // ---------- Accueil ----------
 // Carte de la prochaine liste (progression, estimation, conseil de magasin), suggestions,
 // « À prévoir », listes a venir, promos en cours, historique.
-const statusPill = (l) => `<span class="pill ${l.status === 'shopping' ? 'p-leaf' : 'p-grey'}">${STATUS[l.status]}</span>`;
+// Ce qu'il reste a prendre et l'estimation (sans notion d'etape).
+const listSub = (l) => `${l.bought ? `${l.items - l.bought} à prendre sur ${l.items}` : plural(l.items, 'article')}${l.estimate != null && l.items ? ` · ≈ ${eur(l.estimate)}` : ''}${l.pending ? ` · ${plural(l.pending, 'suggestion')}` : ''}`;
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
-// Carte guidee par l'etape : Preparer -> En courses -> Terminee. En preparation : ce qu'il
-// reste a regler (suggestions, articles sans prix) et le conseil de magasin ; deux boutons
-// (preparer, partir faire les courses). En courses : progression, reprendre les courses.
-function heroCard(l) {
-  const a = l.advice || { stores: [] }, pct = l.items ? Math.round((l.bought / l.items) * 100) : 0;
-  const mono = storeById(a.mono), shopping = l.status === 'shopping';
-  const steps = `<div class="steps" aria-label="Étape : ${STATUS[l.status]}"><span class="${shopping ? 'past' : 'on'}"></span><span class="${shopping ? 'on' : ''}"></span><span></span></div>
-    <div class="steps-l small"><span class="${shopping ? '' : 'on'}">Préparer</span><span class="${shopping ? 'on' : ''}">En courses</span><span>Terminée</span></div>`;
-  const ok = (t) => `<div class="todo"><span class="ic ok">${I('check', 's')}</span><span class="grow">${t}</span></div>`;
-  const warn = (t, attrs = '') => `<div class="todo"${attrs}><span class="ic wa">!</span><span class="grow">${t}</span></div>`;
-  const storesTxt = a.stores.map((x) => `<span class="st" style="--c:${esc(x.color)}">${esc(x.name)} · ${x.items}</span>`).join(' ');
-  const advice = !a.stores.length ? '' : a.stores.length < 2 ? `Tout est prévu chez ${esc(a.stores[0].name)}.`
-    : a.split ? `Deux magasins font économiser <b>${eur(a.saving)}</b> par rapport à tout chez ${esc(mono ? mono.name : '?')}.`
-      : `Un seul magasin suffirait : un 2e ne fait gagner que ${eur(Math.max(0, a.saving))} (seuil ${eur(a.threshold)}).`;
-  const body = shopping
-    ? `<div class="row small" style="margin-top:12px"><b class="grow">${l.bought} / ${l.items} dans le caddie</b>${l.estimate != null && l.items ? `<span class="price muted">≈ ${eur(l.estimate)}</span>` : ''}</div>
-      <div class="prog" style="margin:8px 0 2px"><i style="width:${pct}%"></i></div>`
-    : `<div class="todos">${ok(`${plural(l.items, 'article')}${l.estimate != null && l.items ? ` · ≈ <b class="price">${eur(l.estimate)}</b>` : ''}`)}
-      ${a.stores.length ? ok(`${advice}<div class="row wrap" style="margin:6px 0 0">${storesTxt}</div>`) : ''}
-      ${l.unknown ? warn(`${plural(l.unknown, 'article')} sans prix connu`) : ''}
-      ${l.pending ? warn(`${plural(l.pending, 'suggestion')} à valider`) : ''}
-      ${!l.items ? warn('Liste vide pour l’instant') : ''}</div>`;
-  const prepBtn = btnI('basket', shopping ? 'Revoir la préparation' : 'Préparer la liste', `href="#/listes/${l.id}"`, 'sec2', 'a');
-  const shopBtn = l.items ? btnI('cart', shopping ? 'Reprendre les courses' : 'Partir faire les courses', `data-a="shop-pick" data-id="${l.id}"`, '') : '';
-  return `<section class="card box hero-c${shopping ? ' going' : ''}"><a href="#/listes/${l.id}" style="color:inherit;text-decoration:none;display:block">
-    <div class="box-h"><span>Prochaines courses</span></div>
-    <div class="mid" style="margin:4px 0 8px">${esc(shortTitle(l))}</div>${steps}</a>
-    ${body}
-    <div class="btn-row" style="margin-top:14px">${prepBtn}${shopBtn}</div></section>`;
-}
 // Repas du jour : midi et soir (creneaux vides masques ; a partir de 21 h, ceux de
 // demain). Appui = fiche du repas ; bouton = mode cuisine pour le bon nombre de personnes.
 export function todayMeals(w = week) {
@@ -286,7 +257,7 @@ on('click', 'qa-to', async (el) => {
 });
 // Prochaines courses en une ligne.
 const nextOne = (l) => `<a class="item click" href="#/listes/${l.id}"><span class="ico ${l.status === 'shopping' ? 'leaf' : ''}">${I('basket')}</span>
-  <span class="grow"><b>${esc(shortTitle(l))}</b><span class="muted block">${plural(l.items, 'article')}${l.estimate != null && l.items ? ` · ≈ ${eur(l.estimate)}` : ''}${l.advice && l.advice.stores.length ? ` · ${l.advice.stores.map((x) => esc(x.name)).join(' + ')}` : ''}</span></span>${statusPill(l)}${I('chev', 's chev')}</a>`;
+  <span class="grow"><b>${esc(shortTitle(l))}</b><span class="muted block">${listSub(l)}${l.advice && l.advice.stores.length ? ` · ${l.advice.stores.map((x) => esc(x.name)).join(' + ')}` : ''}</span></span>${I('chev', 's chev')}</a>`;
 
 // ---------- Accueil (onglet) : ce qu'il y a a faire aujourd'hui ----------
 export function accueilView() {
@@ -310,30 +281,25 @@ export function accueilView() {
 
 // ---------- Listes (onglet) : « À prévoir » et la prochaine liste ; le reste est replie ----------
 export function listesView() {
-  const s = summary, mgr = isManager();
-  const dated = s.upcoming.filter((l) => !overdue(l)), [next, ...later] = dated;
-  const listRow = (l) => `<a class="item click" href="#/listes/${l.id}"><span class="ico ${l.status === 'shopping' ? 'leaf' : ''}">${I(l.status === 'closed' ? 'check' : 'basket')}</span>
-    <span class="grow"><b>${esc(shortTitle(l))}</b><span class="muted block">${plural(l.items, 'article')}${l.estimate != null && l.items ? ` · ≈ ${eur(l.estimate)}` : ''}${l.pending ? ` · ${plural(l.pending, 'suggestion')}` : ''}</span></span>${l.status !== 'closed' ? statusPill(l) : ''}${I('chev', 's chev')}</a>`;
-  const b = s.backlog, open = S.q.otherOpen || isPc();
-  const tab = S.q.listsTab === 'backlog' ? 'backlog' : 'next';
+  const s = summary, mgr = isManager(), b = s.backlog;
+  const tab = S.q.listsTab === 'closed' ? 'closed' : 'lists';
+  const row = (l) => `<div class="item"><a class="grow click-a" style="color:inherit;text-decoration:none;display:flex;align-items:center;gap:12px" href="#/listes/${l.id}"><span class="ico ${l.status === 'shopping' ? 'leaf' : ''}">${I(l.status === 'closed' ? 'check' : 'basket')}</span>
+    <span class="grow"><b>${esc(shortTitle(l))}</b><span class="muted block">${listSub(l)}</span></span>${l.status === 'closed' || !l.items ? I('chev', 's chev') : ''}</a>
+    ${l.status !== 'closed' && l.items ? `<button class="ib" data-a="shop-pick" data-id="${l.id}" aria-label="Faire les courses" title="Faire les courses">${I('cart')}</button>` : ''}</div>`;
   const empty = (t) => `<p class="muted small" style="margin:4px 0 0">${t}</p>`;
+  const body = tab === 'closed'
+    ? `<div id="history">${box('Historique', '', s.closed.map(row).join('') || empty('Aucune liste clôturée.'))}</div>`
+    : `${box('Listes', '', s.upcoming.map(row).join('') || empty('Aucune liste de courses prévue.'), 'hero-c')}
+      ${box('À prévoir', '', `<a class="item click" href="#/listes/${b.id}"><span class="ico">${I('clock')}</span><span class="grow"><b>${plural(b.items, 'article')}</b><span class="muted block">Sans date${b.estimate != null && b.items ? ` · ≈ ${eur(b.estimate)}` : ''}${b.pending ? ` · ${plural(b.pending, 'suggestion')}` : ''}</span></span>${I('chev', 's chev')}</a>`)}
+      ${mgr ? '<button class="btn sec2 full" data-a="list-new">＋ Nouvelle liste</button>' : ''}`;
   return {
-    title: 'Listes', sub: 'À prévoir et prochaine liste',
-    body: `<div class="home-grid${isPc() ? ' three' : ''}"><div>
-      <div class="seg" role="tablist"><button class="${tab === 'next' ? 'on' : ''}" data-a="lists-tab" data-t="next">Prochaine liste</button><button class="${tab === 'backlog' ? 'on' : ''}" data-a="lists-tab" data-t="backlog">À prévoir · ${b.items}${b.pending ? ' ●' : ''}</button></div>
-      ${tab === 'backlog'
-        ? box('À prévoir', `<a href="#/listes/${b.id}">Ouvrir</a>`, `<a class="item click" href="#/listes/${b.id}"><span class="grow"><b>${plural(b.items, 'article')}</b>${b.pending ? ` <span class="pill p-carrot">${plural(b.pending, 'suggestion')}</span>` : ''}
-          <span class="muted block">Sans date : à importer dans une prochaine liste${b.estimate != null && b.items ? ` · ≈ ${eur(b.estimate)}` : ''}.</span></span>${I('chev', 's chev')}</a>`)
-        : next ? heroCard(next) : box('Prochaines courses', '', `<p class="muted">Aucune liste de courses prévue.</p>${mgr ? '<button class="btn" data-a="list-new">＋ Nouvelle liste</button>' : ''}`, 'hero-c')}
-      </div>${isPc() ? `<div>${nextPreview()}</div>` : ''}<div>
-      <button class="fold" data-a="other-toggle">${I(open ? 'up' : 'down', 's')}<span>Autres listes</span><span class="n">${later.length ? `${later.length} à venir · ` : ''}${s.closed.length} clôturée${s.closed.length > 1 ? 's' : ''}</span></button>
-      ${open ? `${box('Listes à venir', mgr ? '<button data-a="list-new">＋ Nouvelle liste</button>' : '', later.map(listRow).join('') || empty('Pas d’autre liste prévue.'))}
-        <div id="history">${box('Historique', '', s.closed.map(listRow).join('') || empty('Aucune liste clôturée.'))}</div>` : ''}
-      </div></div>`,
+    title: 'Listes', sub: 'Courses à faire et historique',
+    body: `<div class="home-grid"><div>
+      <div class="seg" role="tablist"><button class="${tab === 'lists' ? 'on' : ''}" data-a="lists-tab" data-t="lists">Listes</button><button class="${tab === 'closed' ? 'on' : ''}" data-a="lists-tab" data-t="closed">Clôturées · ${s.closed.length}</button></div>
+      ${body}</div>${isPc() ? `<div>${nextPreview()}</div>` : ''}</div>`,
   };
 }
 on('click', 'lists-tab', (el) => { S.q.listsTab = el.dataset.t; render(); });
-on('click', 'other-toggle', () => { S.q.otherOpen = !S.q.otherOpen; render(); });
 // PC : articles a prendre de la prochaine liste, par magasin retenu.
 function nextPreview() {
   const l = nextList;
@@ -714,8 +680,8 @@ export function listView() {
       <div class="side">${meals}${dated ? basePanel(l) : ''}</div></div>`;
   const shopLbl = l.status === 'shopping' ? 'Reprendre les courses' : 'Partir faire les courses';
   return {
-    title: !dated ? 'À prévoir' : open ? 'Préparer' : shortTitle(l), back: '#/listes',
-    sub: !dated ? 'Liste permanente, sans date' : open ? `${shortTitle(l)} · ${STATUS[l.status]}${done ? ` · ${done}/${real.length} dans le caddie` : ''}` : STATUS[l.status],
+    title: !dated ? 'À prévoir' : shortTitle(l), back: '#/listes',
+    sub: !dated ? 'Liste permanente, sans date' : open ? `${real.length - done} à prendre sur ${real.length}` : STATUS[l.status],
     right: dated && mgr ? `<button class="ib" data-a="list-menu" aria-label="Actions de la liste">${I('more')}</button>` : '',
     body,
     dock: open ? `<button class="addbar" data-a="add-open">${I('plus')}<span class="grow">${mgr ? 'Ajouter un article' : 'Suggérer un article'}</span>${I('search', 's')}</button>

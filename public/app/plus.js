@@ -48,7 +48,7 @@ on('click', 'profile', () => {
 export const plusView = () => ({ title: 'Plus', sub: S.house.household.name, body: plusBody() });
 // Menu du haut (telephone) : meme contenu que l'ancien onglet Plus.
 export const topMenu = () => topSheet(plusBody());
-on('click', 'history', () => { S.q.otherOpen = true; closeSheet(); go('#/listes'); setTimeout(() => document.getElementById('history')?.scrollIntoView({ behavior: 'smooth' }), 300); });
+on('click', 'history', () => { S.q.listsTab = 'closed'; closeSheet(); go('#/listes'); setTimeout(() => document.getElementById('history')?.scrollIntoView({ behavior: 'smooth' }), 300); });
 
 // ---------- Promos ----------
 let promos = [];
