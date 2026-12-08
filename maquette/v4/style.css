@@ -446,3 +446,12 @@ ol.steps li::before{content:counter(s);width:28px;height:28px;border-radius:50%;
 .device.pc .seg.tabs .tl{display:inline}
 .ph-only{display:block}.pc-show{display:none}
 .device.pc .ph-only{display:none}.device.pc .pc-show{display:block}
+
+/* Proposition 4 : bande de prix payé après un cochage */
+.pstrip{position:absolute;left:50%;bottom:106px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));box-sizing:border-box;display:flex;align-items:center;gap:8px;background:var(--ink);color:var(--bg);padding:8px 8px 8px 14px;border-radius:14px;font-size:14px;font-weight:600;box-shadow:0 10px 30px rgb(0 0 0 / .3);z-index:30;pointer-events:auto}
+.pstrip .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pstrip input{width:104px;flex:none;border:0;border-radius:9px;padding:9px 10px;font:inherit;font-size:15px;text-align:right;background:rgb(255 255 255 / .16);color:inherit}
+.pstrip input::placeholder{color:rgb(255 255 255 / .55)}
+.pstrip button{flex:none;width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:rgb(255 255 255 / .12);color:inherit}
+.pstrip button.ok{background:var(--accent);color:#06210f}
+@media(min-width:900px){.pstrip{bottom:28px}}

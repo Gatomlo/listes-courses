@@ -433,7 +433,34 @@ VIEWS.shop = (t) => {
 A['shop-check'] = (el) => {
   const { i } = findItem(el.dataset.id), t = topV();
   i.done = true; i.bt = t.st === 'all' ? storeOf(i) : t.st; queued(); render(); if (navigator.vibrate) navigator.vibrate(12);
-  toast(`${P[i.pid].n} dans le caddie`, null, { label: '＋ prix', a: 'shop-price', id: i.id });
+  priceStrip(i);
+};
+// Proposition 4 : prix payé en une touche. La notification de cochage devient une bande avec un champ
+// numérique (clavier décimal) : on tape le prix, ✓ l'enregistre ; sans rien faire elle disparaît seule.
+let stripT = null;
+function priceStrip(i) {
+  document.querySelector('.toast, .pstrip')?.remove();
+  const d = document.createElement('div');
+  d.className = 'pstrip';
+  d.innerHTML = `<span class="grow"><b>${P[i.pid].n}</b> <span class="faint">dans le caddie</span></span>
+    <input id="ps-in" inputmode="decimal" placeholder="Prix payé €" aria-label="Prix payé en euros" autocomplete="off">
+    <button class="ok" data-a="strip-ok" data-id="${i.id}" aria-label="Enregistrer le prix">${I('check', 's')}</button>
+    <button data-a="strip-x" aria-label="Passer">${I('x', 's')}</button>`;
+  $('layer').appendChild(d);
+  const input = d.querySelector('input');
+  const arm = () => { clearTimeout(stripT); stripT = setTimeout(() => { if (!input.value) d.remove(); else arm(); }, 6000); };
+  arm();
+  input.addEventListener('input', arm);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') d.querySelector('[data-a="strip-ok"]').click(); });
+}
+A['strip-x'] = () => { document.querySelector('.pstrip')?.remove(); };
+A['strip-ok'] = (el) => {
+  const input = document.getElementById('ps-in'), v = input ? parseFloat(String(input.value).replace(',', '.')) : NaN;
+  const { i } = findItem(el.dataset.id);
+  document.querySelector('.pstrip')?.remove();
+  if (!(v > 0)) return;
+  i.paid = Math.round(v * 100); queued(); render();
+  toast(`${P[i.pid].n} : ${eur(i.paid)} · relevé de prix enregistré`);
 };
 A['shop-price'] = (el) => {
   const { i } = findItem(el.dataset.id), t = topV();
