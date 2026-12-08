@@ -1220,6 +1220,7 @@ on('click', 'item', async (el) => {
     ${i.prices && !i.suggestion ? unitPrices(i) : ''}
     ${i.promos && i.promos.length ? `<div class="pills" style="margin-top:8px">${promoPills(i)}</div>` : ''}
     ${!i.suggestion ? `<button class="item click" data-a="prep-price" data-id="${i.id}">${I('plus', 's')}<span class="grow">Ajouter un relevé de prix</span>${I('chev', 's chev')}</button>` : ''}
+    ${current.type === 'dated' && !i.suggestion ? `<button class="item click" data-a="promo" data-pid="${i.product_id}" data-sid="${i.promos && i.promos[0] ? i.promos[0].store_id : i.at_store_id || ''}">${I('tag', 's')}<span class="grow">Signaler une promo</span>${I('chev', 's chev')}</button>` : ''}
     <input class="txt" name="note" value="${esc(i.note || '')}" placeholder="Note (ex. bio, grand format)" style="margin-top:8px">
     ${i.status === 'unavailable' ? `<label class="row line"><input type="checkbox" class="cb" name="unavailable" checked><span class="grow">Indisponible en magasin</span></label>` : ''}
     ${i.meal_qty > 0 ? `<div class="row line"><span class="grow">Dont ${qtyText(i.meal_qty)}${i.need ? ` (${esc(i.need)})` : ''} pour ${esc(i.from.join(', '))}</span><button class="btn sm sec2" data-a="item-stock" data-id="${i.id}">${I('box', 's')} Déjà en réserve</button></div>` : ''}
