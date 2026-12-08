@@ -3,6 +3,7 @@
 import { esc, sheet, closeSheet, toast, on } from './ui.js';
 import { sync, newOp, attempt, post, net } from './api.js';
 import { S, hp, isManager, loadProducts } from './state.js';
+import { catSubOptions } from './catalogue.js';
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -27,9 +28,21 @@ function match(name) {
   return S.products.find((p) => norm(p.name) === n) || S.products.find((p) => norm(p.name).startsWith(n)) || S.products.find((p) => norm(p.name).includes(n)) || null;
 }
 
+// Rayon propose pour un produit nouveau : celui du produit connu qui partage le plus de mots, sinon le premier.
+function guessRayon(name) {
+  const words = norm(name).split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+  let best = null, score = 0;
+  for (const p of S.products) {
+    const pw = norm(p.name).split(/[^a-z0-9]+/);
+    const n = words.filter((w) => pw.includes(w)).length;
+    if (n > score) { score = n; best = p; }
+  }
+  return best ? `${best.category_id}${best.subcategory_id ? `:${best.subcategory_id}` : ''}` : String((S.house.categories[0] || {}).id);
+}
 let pending = null; // { listId, entries, after }
 const preview = () => sheet(`<h3>${isManager() ? 'Ajouter' : 'Suggérer'} ${pending.entries.length} article${pending.entries.length > 1 ? 's' : ''}</h3>
-  <div class="group tiles">${pending.entries.map((e) => `<div class="item"><span class="grow"><b>${e.qty !== 1 ? `${String(e.qty).replace('.', ',')} × ` : ''}${esc(e.product ? e.product.name : e.name)}</b></span>${e.product ? '' : '<span class="pill p-carrot">nouveau produit</span>'}</div>`).join('')}</div>
+  <div class="group tiles">${pending.entries.map((e) => `<div class="item"><span class="grow"><b>${e.qty !== 1 ? `${String(e.qty).replace('.', ',')} × ` : ''}${esc(e.product ? e.product.name : e.name)}</b></span>${e.product ? '' : `<select class="txt w12" data-ch="multi-ray" data-i="${pending.entries.indexOf(e)}" aria-label="Rayon de ${esc(e.name)}">${catSubOptions(Number(String(e.rayon).split(':')[0]), Number(String(e.rayon).split(':')[1]) || null)}</select>`}</div>`).join('')}</div>
+  ${pending.entries.some((e) => !e.product) ? '<p class="muted small">Nouveau produit : vérifiez son rayon.</p>' : ''}
   <div class="row end"><button class="btn sec2" data-a="close">Annuler</button><button class="btn" data-a="multi-ok">Ajouter</button></div>`);
 
 // listId : liste ou ajouter ; after : rappel apres l'ajout (rechargement de l'ecran).
@@ -39,7 +52,7 @@ export async function multiAdd(listId, text, after) {
   if (!entries || !entries.length) entries = parseMulti(text);
   if (!entries.length) return false;
   if (!S.products) await loadProducts();
-  entries.forEach((e) => { e.product = match(e.name); });
+  entries.forEach((e) => { e.product = match(e.name); if (!e.product) e.rayon = guessRayon(e.name); });
   pending = { listId, entries, after };
   // Un seul produit connu : ajout direct ; sinon apercu.
   if (entries.length === 1 && entries[0].product) { await commit(); return true; }
@@ -48,10 +61,9 @@ export async function multiAdd(listId, text, after) {
 }
 async function commit() {
   const { listId, entries, after } = pending; pending = null;
-  const cat = (S.house.categories[0] || {}).id;
   const ops = entries.map((e) => (e.product
     ? newOp({ type: 'item.add', list_id: listId, product_id: e.product.id, qty: e.qty })
-    : newOp({ type: 'product.add', name: e.name, category_id: cat, unit: 'paquet', list_id: listId, qty: e.qty })));
+    : newOp({ type: 'product.add', name: e.name, rayon: e.rayon, unit: 'paquet', list_id: listId, qty: e.qty })));
   closeSheet();
   const r = await attempt(() => sync(S.me.householdId, ops));
   if (r === undefined) return;
@@ -60,6 +72,7 @@ async function commit() {
   if (after) await after();
 }
 on('click', 'multi-ok', () => commit());
+on('change', 'multi-ray', (el) => { if (pending) pending.entries[Number(el.dataset.i)].rayon = el.value; });
 
 // Dictee (navigateurs qui savent : Chrome, Android, Safari recent) : le texte entendu remplit le champ ;
 // « lait et beurre » devient « lait, beurre ».
