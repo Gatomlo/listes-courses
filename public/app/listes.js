@@ -196,9 +196,9 @@ async function qaDest(text) {
   const n = parseMulti(text).length;
   sheet(`<h3>${mgr ? 'Ajouter' : 'Suggérer'} ${n > 1 ? `${n} articles` : esc(parseMulti(text)[0].name)}</h3><p class="muted small" style="margin-top:-6px">Où l’ajouter ?</p>
     <div class="group tiles">
-      ${l ? `<button class="item click" data-a="qa-to" data-to="list"><span class="ico leaf">${I('basket')}</span><span class="grow"><b>À la liste du ${esc(fmtDate(l.date, { day: 'numeric', month: 'long' }))}</b><span class="muted block">${plural(l.items, 'article')}</span></span>${I('chev', 's chev')}</button>`
-        : mgr ? `<button class="item click" data-a="qa-to" data-to="new"><span class="ico leaf">${I('basket')}</span><span class="grow"><b>Créer une liste et l’y ajouter</b><span class="muted block">Aucune liste de courses en cours</span></span>${I('chev', 's chev')}</button>` : ''}
-      <button class="item click" data-a="qa-to" data-to="backlog"><span class="ico">${I('clock')}</span><span class="grow"><b>À « À prévoir »</b><span class="muted block">Pour une prochaine liste</span></span>${I('chev', 's chev')}</button>
+      ${l ? `<button class="item click" data-a="qa-to" data-to="list"><span class="ico leaf">${I('basket')}</span><span class="grow"><b>Liste du ${esc(fmtDate(l.date, { day: 'numeric', month: 'short' }))}</b><span class="muted block">${plural(l.items, 'article')}</span></span>${I('chev', 's chev')}</button>`
+        : mgr ? `<button class="item click" data-a="qa-to" data-to="new"><span class="ico leaf">${I('basket')}</span><span class="grow"><b>Nouvelle liste</b><span class="muted block">Aucune liste en cours</span></span>${I('chev', 's chev')}</button>` : ''}
+      <button class="item click" data-a="qa-to" data-to="backlog"><span class="ico">${I('clock')}</span><span class="grow"><b>À prévoir</b><span class="muted block">Pour plus tard</span></span>${I('chev', 's chev')}</button>
     </div>`);
 }
 export function quickArticle() {
