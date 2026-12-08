@@ -157,7 +157,8 @@ async function route() {
       shopActive(location.hash); // courses en cours : l'app les rouvre si elle a ete fermee
     } else shopActive(null); // ecran quitte volontairement
     // Liste « En courses » rouverte depuis un autre ecran : retour au mode courses (sauf depuis le mode courses lui-meme, via la fleche retour).
-    if (name === 'liste' && !(prev && prev[0] === 'magasin' && String(prev[1]) === String(arg))) {
+    const noResume = String(S.q.noResume) === String(arg); S.q.noResume = null;
+    if (name === 'liste' && !noResume && !(prev && prev[0] === 'magasin' && String(prev[1]) === String(arg))) {
       const to = resumeShopUrl(currentList());
       if (to) { history.replaceState(null, '', to); route(); return; }
     }

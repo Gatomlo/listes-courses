@@ -28,7 +28,7 @@ export async function loadSummary() {
   // PC : la place permet d'afficher le contenu de la prochaine liste et le menu de la semaine.
   const n = summary.upcoming.find((l) => !overdue(l));
   [backlogList, habits] = await Promise.all([get(hp(`/lists/${summary.backlog.id}`)).catch(() => backlogList), get(hp('/habits')).catch(() => habits)]);
-  [nextList, week] = await Promise.all([n && (isPc() || summary.upcoming.length === 1) ? get(hp(`/lists/${n.id}`)).catch(() => null) : null,
+  [nextList, week] = await Promise.all([n && isPc() ? get(hp(`/lists/${n.id}`)).catch(() => null) : null,
     get(hp(`/menu?from=${localDay()}&days=${isPc() ? 7 : 2}`)).catch(() => null)]);
 }
 export async function loadList(id, shop) {
@@ -85,7 +85,7 @@ on('click', 'ticket-skip', async (el) => {
 // Carte de la prochaine liste (progression, estimation, conseil de magasin), suggestions,
 // « À prévoir », listes a venir, promos en cours, historique.
 // Ce qu'il reste a prendre et l'estimation (sans notion d'etape).
-const listSub = (l) => `${l.bought ? `${l.items - l.bought} à prendre sur ${l.items}` : plural(l.items, 'article')}${l.estimate != null && l.items ? ` · ≈ ${eur(l.estimate)}` : ''}`;
+const listSub = (l) => `${l.status === 'shopping' ? `${l.bought}/${l.items} dans le caddie` : plural(l.items, 'article')}${l.estimate != null && l.items ? ` · ≈ ${eur(l.estimate)}` : ''}`;
 // Pastilles d'action sur la ligne : ce qui attend l'utilisateur (suggestions, articles sans prix).
 const rowBadges = (l) => (l.status === 'closed' ? '' : `${l.pending ? ` <span class="pill p-carrot">${plural(l.pending, 'suggestion')}</span>` : ''}${l.unknown ? ` <span class="pill">${l.unknown} sans prix</span>` : ''}`);
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
@@ -292,7 +292,7 @@ export function listesView() {
     const href = shopping ? resumeShopUrl(l) || `#/listes/${l.id}` : `#/listes/${l.id}`;
     return `<div class="item"><a class="grow" style="color:inherit;text-decoration:none;display:flex;align-items:center;gap:12px;min-width:0" href="${href}"><span class="ico ${shopping ? 'leaf' : ''}">${I(l.status === 'closed' ? 'check' : 'basket')}</span>
       <span class="grow"><b>${esc(shortTitle(l))}</b><span class="muted block">${listSub(l)}${rowBadges(l)}</span></span>${l.status === 'closed' ? I('chev', 's chev') : ''}</a>
-      ${shopping && href !== `#/listes/${l.id}` ? `<a class="ib" href="#/listes/${l.id}" aria-label="Modifier la liste" title="Modifier la liste">${I('edit')}</a>` : ''}
+      ${shopping && href !== `#/listes/${l.id}` ? `<button class="ib" data-a="edit-list" data-id="${l.id}" aria-label="Modifier la liste" title="Modifier la liste">${I('edit')}</button>` : ''}
       ${toClose ? btnI('check', 'Clôturer', `data-a="row-close" data-id="${l.id}"`, 'sm') : l.status !== 'closed' && l.items ? `<button class="ib" data-a="shop-pick" data-id="${l.id}" aria-label="Faire les courses" title="Faire les courses">${I('cart')}</button>` : ''}</div>`;
   };
   const empty = (t) => `<p class="muted small" style="margin:4px 0 0">${t}</p>`;
@@ -301,18 +301,19 @@ export function listesView() {
   for (const l of s.closed) { const k = String(l.date).slice(0, 7); let m = months.find((x) => x.k === k); if (!m) months.push(m = { k, ls: [] }); m.ls.push(l); }
   const history = months.map((m) => { const tot = m.ls.reduce((a, l) => a + (l.estimate || 0), 0);
     return `<div class="sec">${esc(fmtDate(`${m.k}-01`, { month: 'long', year: 'numeric' }))} · ${plural(m.ls.length, 'liste')}${tot ? ` · ≈ ${eur(tot)}` : ''}</div>${m.ls.map(row).join('')}`; }).join('');
-  const single = !isPc() && s.upcoming.length === 1 ? nextPreview() : '';
   const body = closed
     ? `<button class="item click" data-a="lists-tab" data-t="lists">${I('back', 's')}<span class="grow"><b>Listes</b></span></button><div id="history">${box('Clôturées', '', history || empty('Aucune liste clôturée.'))}</div>`
-    : `${box('Listes', '', s.upcoming.map(row).join('') || empty('Aucune liste de courses prévue.'), 'hero-c')}${single}
+    : `${box('Listes', '', s.upcoming.map(row).join('') || empty('Aucune liste de courses prévue.'), 'hero-c')}
       ${box('À prévoir', '', `<a class="item click" href="#/listes/${b.id}"><span class="ico">${I('clock')}</span><span class="grow"><b>${plural(b.items, 'article')}</b><span class="muted block">Sans date${b.estimate != null && b.items ? ` · ≈ ${eur(b.estimate)}` : ''}${rowBadges({ pending: b.pending })}</span></span>${I('chev', 's chev')}</a>`)}
       ${mgr ? '<button class="btn sec2 full" data-a="list-new">＋ Nouvelle liste</button>' : ''}
       ${s.closed.length ? `<button class="item click" style="margin-top:8px" data-a="lists-tab" data-t="closed"><span class="ico">${I('clock')}</span><span class="grow"><b>Listes clôturées</b><span class="muted block">${s.closed.length} · historique</span></span>${I('chev', 's chev')}</button>` : ''}`;
   return {
     title: closed ? 'Clôturées' : 'Listes', sub: closed ? 'Historique des courses' : 'Courses à faire',
-    body: `<div class="home-grid"><div>${body}</div>${isPc() && !closed ? `<div>${nextPreview()}</div>` : ''}</div>`,
+    body: `<div class="home-grid"><div>${body}</div></div>`,
   };
 }
+// Crayon d'une liste « En courses » : edition (sans etre renvoye au mode courses).
+on('click', 'edit-list', (el) => { S.q.noResume = el.dataset.id; go(`#/listes/${el.dataset.id}`); });
 on('click', 'row-close', async (el) => { await loadList(el.dataset.id); closeListSheet(); });
 on('click', 'lists-tab', (el) => { S.q.listsTab = el.dataset.t; render(); });
 // PC : articles a prendre de la prochaine liste, par magasin retenu.
