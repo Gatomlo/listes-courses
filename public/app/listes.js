@@ -200,7 +200,7 @@ on('click', 'habit-add', async (el) => {
 // Depuis une liste ouverte : ajout a cette liste. Sinon : « À prévoir » ou « Courses » (prochaine liste).
 let qaCount = 0;
 const qaPref = () => { try { return localStorage.getItem('cabas-qa-dest') || ''; } catch { return ''; } };
-const qaCtx = () => (S.route[0] === 'liste' && current && current.status !== 'closed' ? current : null);
+const qaCtx = () => ((S.route[0] === 'liste' || S.route[0] === 'magasin') && current && current.status !== 'closed' ? current : null);
 function qaSheet() {
   const mgr = isManager(), ctx = qaCtx();
   sheet(`<h3>${mgr ? 'Ajouter un article' : 'Suggérer un article'}${qaCount ? ` · ${qaCount} ajouté${qaCount > 1 ? 's' : ''}` : ''}</h3>
@@ -249,7 +249,7 @@ on('click', 'qa-go', async (el) => {
   const ok = await multiAdd(lid, text, async () => {
     qaCount += 1;
     await loadSummary().catch(() => {});
-    if (S.route[0] === 'liste' && current && current.id === lid) await refreshList(); else render();
+    if ((S.route[0] === 'liste' || S.route[0] === 'magasin') && current && current.id === lid) await refreshList(); else render();
     qaSheet(); // on enchaine : l'article suivant
   });
   if (!ok) qaSheet();
@@ -989,9 +989,6 @@ function matches(q) {
   if (!n) return [];
   return S.products.filter((p) => norm(p.name).includes(n)).sort((a, b) => norm(a.name).indexOf(n) - norm(b.name).indexOf(n)).slice(0, 6);
 }
-const addSheet = () => sheet(`<h3>${isManager() ? 'Ajouter un article' : 'Suggérer un article'}</h3>
-  <div class="addbox"><div class="row"><input class="txt grow" id="add-q" autocomplete="off" autofocus placeholder="Rechercher un produit ou en saisir plusieurs : lait, 2 beurre…" data-in="add-q" data-enter="add-first">${micButton('add-q')}</div><div id="add-ac"></div></div>
-  <div class="row" style="margin-top:10px"><span class="grow">Quantité</span><button class="btn sm sec2" data-a="qty" data-d="-1" aria-label="Moins">−</button><input class="txt w5 c" name="qty" inputmode="decimal" value="1"><button class="btn sm sec2" data-a="qty" data-d="1" aria-label="Plus">＋</button></div><div id="add-pick"></div>`);
 // Liste datee passee et non cloturee : demander s'il faut la cloturer (nouvelle liste) ou continuer dessus.
 // Resout { list_id } (nouvelle liste), {} (continuer) ou null (annule / echec).
 const pastOkGet = (id) => { try { return (JSON.parse(localStorage.getItem('cabas-past-ok') || '[]')).includes(id); } catch { return false; } };
@@ -1026,7 +1023,7 @@ on('click', 'add-open', async () => {
     if (!r) return;
     if (r.list_id) { go(`#/listes/${r.list_id}`); setTimeout(() => document.querySelector('[data-a="add-open"]')?.click(), 600); return; }
   }
-  addSheet();
+  quickArticle();
 });
 on('input', 'add-q', (el) => {
   const pick = document.getElementById('add-pick');
