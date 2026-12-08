@@ -7,7 +7,7 @@ import { packBlock, unitOptions, catOptions, catSubOptions, subName, contField, 
 import { SLOT, tile, isAwake, syncWake } from './plats.js';
 import { startScan } from './scan.js';
 import { I, btnI } from './icons.js';
-import { multiAdd, micButton, looksFree } from './multi.js';
+import { multiAdd, micButton, looksFree, parseMulti } from './multi.js';
 
 const STATUS = { prep: 'En préparation', shopping: 'En courses', closed: 'Clôturée' };
 const longDate = (d) => fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -167,11 +167,10 @@ function aheadRows() {
   return [0, 1].flatMap((n) => week.meals.filter((m) => m.date === localDay(n) && !m.suggestion).flatMap((m) => (m.ahead || []).map((a) =>
     `<div class="item"><span class="ico carrot">${I('clock')}</span><span class="grow"><b>À préparer à l’avance</b><span class="muted block">${n ? 'pour demain' : 'pour ce soir'} · ${esc(a.name)} : ${esc(a.ahead)}</span></span></div>`))).join('');
 }
-// « À prévoir » : pastilles + champ d'ajout rapide (plusieurs articles possibles : « lait, 2 beurre »).
+// « À prévoir » : pastilles seulement (l'ajout se fait par le bouton ＋).
 function backlogBox() {
   const b = summary.backlog, items = backlogList ? backlogList.items.filter((i) => !i.suggestion && i.status !== 'bought') : [];
   return box('À prévoir', `<a href="#/listes/${b.id}">Voir</a>`, `${items.length ? `<div class="pills">${items.slice(0, 14).map((i) => `<span class="pill">${esc(i.name)}${amountLabel(i) ? ` ${esc(amountLabel(i))}` : i.qty !== 1 ? ` × ${qtyText(i.qty)}` : ''}</span>`).join('')}${items.length > 14 ? `<span class="pill">+${items.length - 14}</span>` : ''}</div>` : `<p class="muted small" style="margin:0">Rien pour l’instant.</p>`}
-    <div class="row" style="margin-top:10px"><input class="txt grow" id="ap-q" placeholder="Ajouter : lait, 2 beurre, œufs…" autocomplete="off" data-enter="ap-add">${micButton('ap-q')}<button class="btn sm" data-a="ap-add" aria-label="Ajouter">${I('plus', 's')}</button></div>
     ${habits.length ? `<div class="muted small" style="margin:12px 2px 6px">Peut-être à racheter</div><div class="pills">${habits.map((x) => `<span class="pill"><button class="pill click" style="padding:0;background:none" data-a="habit-add" data-pid="${x.product_id}" title="Acheté tous les ${x.every_days} jours environ, dernière fois le ${esc(fmtDate(x.last_date))}">${I('plus', 's')} ${esc(x.name)}</button><button class="ib" style="width:22px;height:22px;min-width:0" data-a="habit-no" data-pid="${x.product_id}" aria-label="Écarter ${esc(x.name)}" title="Pas utile">${I('x', 's')}</button></span>`).join('')}</div>` : ''}`, 'backlog-c');
 }
 on('click', 'habit-no', async (el) => {
@@ -185,11 +184,63 @@ on('click', 'habit-add', async (el) => {
   toast(isManager() ? 'Ajouté à « À prévoir »' : 'Suggestion envoyée au gestionnaire');
   await loadSummary(); render();
 });
-on('click', 'ap-add', async () => {
-  const i = document.getElementById('ap-q');
-  if (!i || !i.value.trim()) return;
-  const text = i.value;
-  if (await multiAdd(summary.backlog.id, text, async () => { await loadSummary(); render(); })) i.value = '';
+// Bouton ＋ → Article : saisie, puis choix de la destination (liste ou « À prévoir »).
+let qa = null; // { text, list } 
+const qaList = (s) => s.upcoming.find((l) => !overdue(l)) || null;
+async function qaDest(text) {
+  const s = await attempt(() => get(hp('/lists')));
+  if (!s) return;
+  summary = s;
+  const l = qaList(s), mgr = isManager();
+  qa = { text, list: l };
+  const n = parseMulti(text).length;
+  sheet(`<h3>${mgr ? 'Ajouter' : 'Suggérer'} ${n > 1 ? `${n} articles` : esc(parseMulti(text)[0].name)}</h3><p class="muted small" style="margin-top:-6px">Où l’ajouter ?</p>
+    <div class="group tiles">
+      ${l ? `<button class="item click" data-a="qa-to" data-to="list"><span class="ico leaf">${I('basket')}</span><span class="grow"><b>À la liste du ${esc(fmtDate(l.date, { day: 'numeric', month: 'long' }))}</b><span class="muted block">${plural(l.items, 'article')}</span></span>${I('chev', 's chev')}</button>`
+        : mgr ? `<button class="item click" data-a="qa-to" data-to="new"><span class="ico leaf">${I('basket')}</span><span class="grow"><b>Créer une liste et l’y ajouter</b><span class="muted block">Aucune liste de courses en cours</span></span>${I('chev', 's chev')}</button>` : ''}
+      <button class="item click" data-a="qa-to" data-to="backlog"><span class="ico">${I('clock')}</span><span class="grow"><b>À « À prévoir »</b><span class="muted block">Pour une prochaine liste</span></span>${I('chev', 's chev')}</button>
+    </div>`);
+}
+export function quickArticle() {
+  sheet(`<h3>${isManager() ? 'Ajouter un article' : 'Suggérer un article'}</h3>
+    <div class="addbox"><div class="row"><input class="txt grow" id="qa-q" autocomplete="off" autofocus placeholder="Produit, ou plusieurs : lait, 2 beurre…" data-in="qa-q" data-enter="qa-next">${micButton('qa-q')}</div><div id="qa-ac"></div></div>
+    <div class="row" style="margin-top:10px"><span class="grow">Quantité</span><button class="btn sm sec2" data-a="qty" data-d="-1" aria-label="Moins">−</button><input class="txt w5 c" name="qty" inputmode="decimal" value="1"><button class="btn sm sec2" data-a="qty" data-d="1" aria-label="Plus">＋</button></div>
+    <div class="row end"><button class="btn" data-a="qa-next">Continuer</button></div>`);
+}
+on('input', 'qa-q', async (el) => {
+  if (!S.products) await loadProducts();
+  const q = el.value.trim(), ms = q.includes(',') ? [] : matches(q);
+  document.getElementById('qa-ac').innerHTML = q && ms.length ? `<div class="ac">${ms.map((p) => `<button data-a="qa-pick" data-name="${esc(p.name)}"><span class="grow">${esc(p.name)}</span><span class="muted">${esc(catName(p.category_id))}</span></button>`).join('')}</div>` : '';
+});
+on('click', 'qa-pick', (el) => { const i = document.getElementById('qa-q'); i.value = el.dataset.name; qaNext(); });
+on('click', 'qa-next', () => qaNext());
+function qaNext() {
+  const i = document.getElementById('qa-q');
+  const name = i ? i.value.trim() : '';
+  if (!name) return;
+  const q = wantedQty();
+  qaDest(!name.includes(',') && q !== 1 && !/^\d/.test(name) ? `${qtyText(q)} ${name}` : name);
+}
+on('click', 'qa-to', async (el) => {
+  if (!qa) return;
+  const { text } = qa; let { list } = qa;
+  const to = el.dataset.to;
+  closeSheet();
+  let created = false;
+  if (to === 'new') {
+    const pv = await attempt(() => get(hp('/lists/new')));
+    if (!pv) return;
+    list = await attempt(() => post(hp('/lists'), { date: pv.date, recurring: true, backlogItemIds: [] }));
+    if (!list) return;
+    created = true;
+    toast(`Liste du ${fmtDate(pv.date, { day: 'numeric', month: 'long' })} créée`);
+  }
+  const lid = to === 'backlog' ? summary.backlog.id : list.id;
+  await multiAdd(lid, text, async () => {
+    await loadSummary().catch(() => {});
+    if (created) { current = list; go(`#/listes/${lid}`); return; }
+    if (S.route[0] === 'liste' && current && current.id === lid) await refreshList(); else render();
+  });
 });
 // Prochaines courses en une ligne.
 const nextOne = (l) => `<a class="item click" href="#/listes/${l.id}"><span class="ico ${l.status === 'shopping' ? 'leaf' : ''}">${I('basket')}</span>
@@ -1161,7 +1212,7 @@ on('click', 'item-move', async (el) => {
   const from = current.id, id = el.dataset.id, i = current.items.find((x) => String(x.id) === id);
   const l = await attempt(() => post(hp(`/items/${id}/move`), { list_id: Number(el.dataset.to) }));
   if (!l) return;
-  closeSheet(); summary = null; refreshList(l);
+  closeSheet(); await loadSummary().catch(() => {}); refreshList(l);
   // Annuler : remettre l'article dans la liste d'origine (retrouve par produit dans la liste de destination).
   toastUndo(`${i ? i.name : 'Article'} déplacé`, async () => {
     if (!i) return;

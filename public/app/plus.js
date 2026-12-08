@@ -7,6 +7,7 @@ import { I } from './icons.js';
 import { contSold } from './catalogue.js';
 import { isInstalled } from './install.js';
 import { rappelsSub } from './rappels.js';
+import { quickArticle } from './listes.js';
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const row = (href, ic, title, sub, cls = '') => `<a class="item click ${cls}" href="${href}"><span class="ico">${I(ic)}</span><span class="grow"><b>${title}</b>${sub ? `<span class="muted block">${sub}</span>` : ''}</span>${I('chev', 's chev')}</a>`;
@@ -110,7 +111,8 @@ on('click', 'quick', () => sheet(`<h3>Ajouter</h3><p class="muted small" style="
 on('click', 'qa', async (el) => {
   const k = el.dataset.k;
   closeSheet();
-  if (k === 'menu') go('#/menu');
+  if (k === 'article') { if (!S.products) await loadProducts(); quickArticle(); }
+  else if (k === 'menu') go('#/menu');
   else if (k === 'promo') { if (!S.products) await loadProducts(); pf = { q: '', pid: null, sid: (activeStores()[0] || {}).id }; promoForm(); }
   else if (k === 'ticket') {
     const s = await attempt(() => get(hp('/lists')));
