@@ -1,6 +1,6 @@
 // Menu : planning des repas (jours x creneaux ; grille semaine sur PC), ajout d'un plat
 // avec ingredients en reserve, fiche repas, export / impression, lien d'affichage.
-import { esc, eur, fmtDate, on, acc, sheet, closeSheet, confirmSheet, toast, toastUndo, isPc, localDay } from './ui.js';
+import { esc, eur, fmtDate, on, acc, sheet, closeSheet, confirmSheet, toast, toastUndo, isPc, localDay, formData } from './ui.js';
 import { get, post, put, patch, del, attempt } from './api.js';
 import { S, hp, isManager, render, go, loadHouse } from './state.js';
 import { SLOT, amountText, allTags, loadDishes, newDishFrom, chosenOf, dishIngredients, tile, ppShort } from './plats.js';
@@ -375,7 +375,7 @@ async function moveMeal(id, date, slot) {
   const other = inMenu ? menu.meals.find((x) => x.date === date && x.slot === slot && !x.suggestion && x.id !== Number(id)) : null;
   const out = inMenu && outAt(date, slot);
   if (await attempt(() => patch(hp(`/meals/${id}`), { date, slot }))) {
-    toast(other ? `Échangé avec « ${other.dish} »` : out ? 'Échangé avec « À l’extérieur »' : 'Repas déplacé');
+    toast(other ? `Échangé avec « ${other.dish} »` : out ? 'Échangé avec « À l’extérieur »' : inMenu ? 'Repas déplacé' : `Repas déplacé au ${fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })}`);
     afterChange();
   }
 }
@@ -715,6 +715,7 @@ async function mealMore() {
   const nextL = lists.find((l) => l.status !== 'closed' && l.date >= localDay());
   redrawMeal(`<h3>${esc(m.dish_name || m.dish)}</h3><p class="muted">${esc(fmtDate(m.date, { weekday: 'long', day: 'numeric', month: 'long' }))} · ${SLOT[m.slot]}</p>
     ${mgr && !m.suggestion ? `<div class="group">
+      <button class="item click" data-a="meal-move" data-id="${m.id}"><span class="ico">${I('move')}</span><span class="grow">Déplacer vers…</span>${I('chev', 's chev')}</button>
       <button class="item click" data-a="meal-change" data-id="${m.id}" data-date="${m.date}" data-slot="${m.slot}"><span class="ico">${I('repeat')}</span><span class="grow">Changer de plat</span>${I('chev', 's chev')}</button>
       <button class="item click" data-a="meal-wish" data-id="${m.id}"><span class="ico">${I('bulb')}</span><span class="grow">Remettre en envie</span>${I('chev', 's chev')}</button>
       <label class="row line"><span class="ico">${I('basket')}</span><span>Liste</span><select class="txt grow" data-ch="meal-list" data-id="${m.id}"><option value="">Automatique (période)</option>${lists.map((l) => `<option value="${l.id}" ${m.list_id === l.id ? 'selected' : ''}>Liste du ${esc(fmtDate(l.date))}</option>`).join('')}</select></label>
@@ -744,6 +745,27 @@ on('click', 'meal-to-next', async (el) => {
 });
 on('change', 'meal-list', async (el) => {
   if (await attempt(() => patch(hp(`/meals/${el.dataset.id}`), { list_id: el.value }))) { toast('Repas rattaché · ingrédients déplacés'); closeSheet(); afterChange(); }
+});
+// Deplacer un repas vers n'importe quelle date et creneau (meme hors de la periode affichee) ; echange si le creneau est pris.
+on('click', 'meal-move', (el) => {
+  const m = menu.meals.find((x) => x.id === Number(el.dataset.id));
+  if (!m) return;
+  const d = new Date(`${m.date}T12:00:00`); d.setDate(d.getDate() + 7);
+  sheet(`<h3>Déplacer ${esc(m.dish_name || m.dish)}</h3><p class="muted">Actuellement : ${esc(fmtDate(m.date, { weekday: 'long', day: 'numeric', month: 'long' }))} · ${SLOT[m.slot]}</p>
+    <label class="muted">Date</label><input class="txt" type="date" name="date" value="${d.toLocaleDateString('sv-SE')}">
+    <label class="muted" style="display:block;margin-top:8px">Repas</label><select class="txt" name="slot">${Object.entries(SLOT).map(([k, v]) => `<option value="${k}" ${k === m.slot ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+    <p class="muted small">Si le créneau est déjà pris, les deux repas s’échangent.</p>
+    <div class="row end"><button class="btn sec2" data-a="close">Annuler</button><button class="btn" data-a="meal-move-ok" data-id="${m.id}">Déplacer</button></div>`);
+});
+on('click', 'meal-move-ok', async (el) => {
+  const f = formData(document.querySelector('.sheet')), id = Number(el.dataset.id);
+  if (!f.date) return;
+  const m = menu.meals.find((x) => x.id === id);
+  if (m && m.date === f.date && m.slot === f.slot) { closeSheet(); return; }
+  const g = await pastGuard(f.date);
+  if (!g) return;
+  closeSheet();
+  await moveMeal(id, f.date, f.slot);
 });
 on('click', 'meal-wish', async (el) => {
   const w = await attempt(() => post(hp(`/meals/${el.dataset.id}/wish`)));
