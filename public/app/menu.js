@@ -371,9 +371,11 @@ async function dropOn(id, date, slot) {
   if (m && (m.date !== date || m.slot !== slot)) await moveMeal(id, date, slot);
 }
 async function moveMeal(id, date, slot) {
-  const inMenu = menu && date >= menu.from && date <= menu.to;
-  const other = inMenu ? menu.meals.find((x) => x.date === date && x.slot === slot && !x.suggestion && x.id !== Number(id)) : null;
-  const out = inMenu && outAt(date, slot);
+  // Date hors de la periode affichee : on lit ce jour-la pour annoncer un eventuel echange.
+  const inMenu = date >= menu.from && date <= menu.to;
+  const day = inMenu ? menu : await get(hp(`/menu?from=${date}&days=1`)).catch(() => null);
+  const other = day ? day.meals.find((x) => x.date === date && x.slot === slot && !x.suggestion && x.id !== Number(id)) : null;
+  const out = day && (day.outings || []).find((o) => o.date === date && o.slot === slot);
   if (await attempt(() => patch(hp(`/meals/${id}`), { date, slot }))) {
     toast(other ? `Échangé avec « ${other.dish} »` : out ? 'Échangé avec « À l’extérieur »' : inMenu ? 'Repas déplacé' : `Repas déplacé au ${fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' })}`);
     afterChange();
@@ -584,6 +586,7 @@ async function afterChange() {
   S.dishes = null;
   await loadHouse();
   if (S.route[0] === 'menu') await loadMenu();
+  else if (S.route[0] === 'accueil') await (await import('./listes.js')).loadSummary();
   else if (S.route[0] === 'plat') await (await import('./plats.js')).loadDish(S.route[1]);
   else if (S.route[0] === 'liste') await (await import('./listes.js')).loadList(S.route[1]);
   render();
@@ -637,7 +640,13 @@ on('click', 'out-del', async (el) => {
 on('click', 'meal-open', async (el) => {
   const r = await attempt(() => get(hp(`/menu?from=${el.dataset.date}&days=1`)));
   const m = r && r.meals.find((x) => x.id === Number(el.dataset.id));
-  if (m) mealSheet(m);
+  if (!m) return;
+  // Fiche ouverte hors de l'ecran Menu (accueil, liste, plat) : ses actions (deplacer, restes...) ont besoin du menu de ce jour.
+  if (S.route[0] !== 'menu') {
+    menu = await attempt(() => get(hp(`/menu?at=${m.date}`)));
+    if (!menu) return;
+  }
+  mealSheet(m);
 });
 // Fiche repas simplifiée : convives et ingrédients d'abord (modifiés et enregistrés au fil de l'eau) ;
 // changer de plat, liste, rappel et retrait sont rangés derrière « Plus ».
