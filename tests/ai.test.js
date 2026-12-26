@@ -82,6 +82,23 @@ test('recette suggeree : meme forme que l import, appel avec le modele choisi', 
   assert.equal((await thomas.post(`${h}/ai/recipe`, { name: '' })).status, 400);
 });
 
+test('recette lue sur une photo : image envoyee a Gemini, refus des fichiers invalides', async () => {
+  seen = [];
+  reply = { name: 'Quiche lorraine', portions: 6, steps: ['Foncer le moule', 'Cuire 35 min'], ingredients: [{ name: 'lardon', quantity: 200, unit: 'g' }, { name: 'oeuf', quantity: 3, unit: 'pc' }] };
+  const img = `data:image/jpeg;base64,${Buffer.from('fake-jpeg').toString('base64')}`;
+  const r = await thomas.post(`${h}/ai/recipe-photo`, { images: [img] });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.name, 'Quiche lorraine');
+  assert.equal(r.data.ingredients[0].amount, 200);
+  const call = seen.find((s) => s.url.includes(':generateContent'));
+  assert.equal(call.body.contents[0].parts[0].inline_data.mime_type, 'image/jpeg');
+  assert.equal(call.body.contents[0].parts[0].inline_data.data, Buffer.from('fake-jpeg').toString('base64'));
+  assert.equal((await thomas.post(`${h}/ai/recipe-photo`, { images: ['data:text/html;base64,AAAA'] })).status, 400);
+  assert.equal((await thomas.post(`${h}/ai/recipe-photo`, { images: [] })).status, 400);
+  reply = { name: '', portions: 0, steps: [], ingredients: [] };
+  assert.equal((await thomas.post(`${h}/ai/recipe-photo`, { images: [img] })).status, 422);
+});
+
 test('plat a partir de produits', async () => {
   reply = { name: 'Poêlée de courgettes', portions: 2, steps: ['Couper', 'Poêler'], ingredients: [{ name: 'courgette', quantity: 2, unit: 'pc' }] };
   const r = await thomas.post(`${h}/ai/dish`, { names: ['Courgette', 'Feta'], portions: 2 });

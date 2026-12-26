@@ -94,7 +94,7 @@ export function platsView() {
   const filters = `<div class="row gap">${search}<button class="btn sec2 fbtn" data-a="dish-filters" aria-label="Filtres">${I('sliders')}${act.length ? `<span class="badge">${act.length}</span>` : ''}</button>${act.length ? `<button class="btn sec2 fbtn" data-a="dish-unfilter" aria-label="Effacer les filtres">${I('x')}</button>` : ''}</div>`;
   return {
     title: 'Plats', sub: act.length ? `${list.length} plat${list.length > 1 ? 's' : ''} · ${act.map(([, t]) => t).join(' · ')}` : `${S.dishes.length} plat${S.dishes.length > 1 ? 's' : ''} du foyer`, large: true,
-    right: isManager() ? `${S.house.ai ? `<button class="ib" data-a="aid-open" aria-label="Plat à partir de produits (IA)" title="Plat à partir de produits (IA)">${I('spark')}</button>` : ''}<button class="ib" data-a="dish-csv-open" aria-label="Importer des plats (CSV)" title="Importer des plats (CSV)">${I('upload')}</button><a class="ib" href="#/plats/nouveau" aria-label="Nouveau plat">${I('plus')}</a>` : '',
+    right: isManager() ? `${S.house.ai ? `<button class="ib" data-a="aid-open" aria-label="Plat à partir de produits (IA)" title="Plat à partir de produits (IA)">${I('spark')}</button>` : ''}<button class="ib" data-a="dish-photo-new" aria-label="Nouveau plat depuis une photo" title="Nouveau plat depuis une photo">${I('camera')}</button><button class="ib" data-a="dish-csv-open" aria-label="Importer des plats (CSV)" title="Importer des plats (CSV)">${I('upload')}</button><a class="ib" href="#/plats/nouveau" aria-label="Nouveau plat">${I('plus')}</a>` : '',
     body: `${filters}
       <div class="${compact ? 'group dlist' : 'dgrid'}" style="margin-top:8px">${list.map(card).join('')}</div>
       ${list.length ? '' : `<div class="empty">Aucun plat trouvé.${isManager() && q ? `<br><button class="btn" style="margin-top:10px" data-a="dish-new-named">＋ Créer le plat « ${esc(q)} »</button>` : ''}</div>`}`,
@@ -216,6 +216,7 @@ export async function loadDish(id) {
   if (id === 'nouveau') {
     ed = { id: null, name: pendingName || '', slots: ['midi', 'soir'], types: [], portions: 4, time_text: '', url: '', steps: '', notes: '', ahead: '', ingredients: [], groups: [], parts: [], used_in: [], tags: [], upcoming: [], past: [], times: 0 };
     pendingName = '';
+    if (S.q.photoStart) { S.q.dtab = 'rec'; S.q.photoStart = null; } // « Plat depuis une photo » : on arrive sur l'onglet Recette
     if (pendingAi) { const r = pendingAi; pendingAi = null; applyAiRecipe(r); }
   } else {
     S.dishReturn = null;
@@ -263,6 +264,7 @@ export function dishView() {
       ${steps.length ? `<div class="card"><ol class="steps">${steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>` : `<div class="empty">Pas d’étapes renseignées.${mgr && S.house.ai && ed.id ? `<br><span class="muted small">Le bouton ${I('spark', 's')} en haut propose une recette (IA).</span>` : ''}</div>`}${ed.notes ? `<div class="sec">Notes</div><div class="card pre">${esc(ed.notes)}</div>` : ''}`
     : `<div class="card form"><label class="muted small">Lien vers une recette en ligne</label><div class="row gap"><input class="txt grow" value="${esc(ed.url)}" placeholder="https://…" data-ch="ed" data-f="url">${mgr ? `<button class="btn sm" data-a="rec-import">${I('upload', 's')} Importer</button><button class="btn sm sec2" data-a="rec-paste" title="Coller la liste des ingrédients">Coller</button>` : ''}</div>
       ${mgr ? '<p class="muted small">Importer lit nom, portions, temps, ingrédients et étapes quand le site les publie. Si le site refuse, « Coller » reprend la liste des ingrédients copiée depuis la page.</p>' : ''}
+      ${mgr ? `<button class="item click" data-a="rec-photo">${I('camera')}<span class="grow">Recette depuis une photo<span class="muted block small">${S.house.ai ? 'Livre, magazine, carnet : l’IA lit la recette (nom, ingrédients, étapes)' : 'Livre, magazine, carnet : le texte est lu sur le téléphone, à relire'}</span></span>${I('chev', 's chev')}</button>` : ''}
       <label class="muted small">Étapes (une par ligne)</label><textarea class="txt" rows="7" data-ch="ed" data-f="steps">${esc(ed.steps)}</textarea>
       <label class="muted small">Notes</label><textarea class="txt" rows="2" data-ch="ed" data-f="notes">${esc(ed.notes)}</textarea>
       <label class="muted small">${I('bell', 's')} À faire à l’avance <span class="fw4">(rappel la veille au soir)</span></label><textarea class="txt" rows="2" maxlength="1000" placeholder="ex. sortir la viande du congélateur, faire tremper les pois chiches" data-ch="ed" data-f="ahead">${esc(ed.ahead)}</textarea></div>`;
@@ -703,6 +705,43 @@ on('click', 'aid-go', async () => {
   closeSheet();
   pendingAi = r; pendingName = r.name || '';
   go('#/plats/nouveau');
+});
+
+// ---------- Recette depuis une photo ----------
+// Avec l'IA (Gemini) : la recette complete est lue et preremplit la fiche (a relire avant d'enregistrer).
+// Sans IA : le texte est lu sur le telephone (Tesseract) et propose au collage des ingredients.
+async function shrinkPhoto(file, max = 1600) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+on('click', 'dish-photo-new', () => { S.q.photoStart = true; go('#/plats/nouveau'); });
+on('click', 'rec-photo', () => {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*'; input.multiple = true;
+  input.addEventListener('change', async () => {
+    const files = [...input.files].slice(0, 3);
+    if (!files.length) return;
+    sheet('<h3>Lecture de la photo…</h3><p class="muted">Quelques secondes : la fiche sera préremplie, rien n’est enregistré avant « Enregistrer ».</p>');
+    try {
+      if (S.house.ai) {
+        const images = await Promise.all(files.map((f) => shrinkPhoto(f)));
+        const r = await post(hp('/ai/recipe-photo'), { images, portions: ed.portions }, { timeout: AI_WAIT });
+        closeSheet();
+        aiApplied(r);
+      } else {
+        const { ocrFile } = await import('./scan.js');
+        let text = '';
+        for (const f of files) text += `${await ocrFile(f)}\n`;
+        closeSheet();
+        pasteSheet('Texte lu sur la photo : gardez les lignes d’ingrédients (une par ligne, ex. « 300 g de farine »). Les étapes se saisissent dans « Étapes ».', text.trim());
+      }
+    } catch (e) { closeSheet(); toast(e.status != null ? aiError(e) : 'Photo illisible', true); }
+  });
+  input.click();
 });
 
 // ---------- Import d'une recette depuis un lien ----------

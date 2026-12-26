@@ -132,6 +132,8 @@ async function ocr(canvases) {
   return text;
 }
 
+// Texte d'une photo (recettes) : meme lecteur que le ticket, sur l'appareil.
+export async function ocrFile(file) { return ocr([await prepare(file)]); }
 async function read(file) {
   try {
     const text = isPdf(file) ? await readPdf(file) : await ocr([await prepare(file)]);

@@ -15,7 +15,7 @@ function aiBlock() {
   }
   const c = S.ai;
   const body = !c ? '<p class="muted">Chargement…</p>' : c.error ? '<p class="muted">Réglages indisponibles (pas de réseau ?).</p>' : `
-    <p class="muted small">Sans clé ou si Gemini ne répond pas, l’application utilise ses fonctions habituelles. Seuls des noms de produits, de plats et des libellés de ticket sont envoyés à Google. La clé est partagée par tous les foyers de cette installation.</p>
+    <p class="muted small">Sans clé ou si Gemini ne répond pas, l’application utilise ses fonctions habituelles. Seuls des noms de produits, de plats, des libellés de ticket et, quand vous utilisez « Recette depuis une photo », la photo choisie sont envoyés à Google. La clé est partagée par tous les foyers de cette installation.</p>
     <div class="row gap" style="margin:6px 0"><span class="pill ${c.configured ? 'p-leaf' : 'p-grey'}">${c.configured ? `Clé enregistrée · ${esc(c.key_hint)}${c.source === 'env' ? ' (serveur)' : ''}` : 'Aucune clé'}</span></div>
     <label class="row"><span class="grow"><b>${c.configured ? 'Modifier la clé' : 'Clé API Gemini'}</b><span class="muted block">À créer sur aistudio.google.com/apikey</span></span></label>
     <div class="row gap"><input class="txt grow" type="password" id="ai-key" autocomplete="off" placeholder="${c.configured ? 'Nouvelle clé (remplace l’actuelle)' : 'Coller la clé ici'}" data-enter="ai-key-save"><button class="btn sm" data-a="ai-key-save">Enregistrer</button></div>
