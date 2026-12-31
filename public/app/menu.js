@@ -338,7 +338,7 @@ document.addEventListener('touchcancel', touchEnd);
 document.addEventListener('click', (e) => { if (touch.swallow) { touch.swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
 document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('[data-drag]') && !isPc()) e.preventDefault(); });
 
-// Repas ajoute alors que sa liste datee est passee et non cloturee : cloturer (nouvelle liste) ou continuer.
+// Repas ajoute alors que sa liste datee est passee et non cloturee : cloturer, nouvelle liste (avec ou sans cloture) ou continuer.
 // Resout { list_id? } ou null (annule).
 async function pastGuard(date) {
   if (!isManager() || !menu || date < localDay()) return {};
@@ -350,7 +350,7 @@ async function pastGuard(date) {
   const past = found ? (found.status !== 'closed' && found.date < localDay() ? found : null)
     : (open.length && !open.some((l) => l.date >= localDay()) ? open[open.length - 1] : null);
   if (!past) return {};
-  return askPastList(past);
+  return askPastList(past, date);
 }
 // Lacher : repas deplace (id numerique) ou envie posee sur un creneau libre (id « w<plat> »).
 async function dropOn(id, date, slot) {

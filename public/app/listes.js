@@ -1001,11 +1001,12 @@ function matches(q) {
   if (!n) return [];
   return S.products.filter((p) => stem(p.name).includes(n)).sort((a, b) => stem(a.name).indexOf(n) - stem(b.name).indexOf(n)).slice(0, 6);
 }
-// Liste datee passee et non cloturee : demander s'il faut la cloturer (nouvelle liste) ou continuer dessus.
+// Liste datee passee et non cloturee : demander s'il faut la cloturer (nouvelle liste), en creer une
+// en la laissant ouverte, ou continuer dessus. `date` : celle du repas ajoute (la nouvelle liste doit le couvrir).
 // Resout { list_id } (nouvelle liste), {} (continuer) ou null (annule / echec).
 const pastOkGet = (id) => { try { return (JSON.parse(localStorage.getItem('cabas-past-ok') || '[]')).includes(id); } catch { return false; } };
 const pastOkSet = (id) => { try { const a = JSON.parse(localStorage.getItem('cabas-past-ok') || '[]'); localStorage.setItem('cabas-past-ok', JSON.stringify([...a.filter((x) => x !== id), id].slice(-30))); } catch { /* ignore */ } };
-export function askPastList(l) {
+export function askPastList(l, date) {
   // « Continuer » est retenu pour cette liste (sur l'appareil) : plus de question tant qu'elle reste ouverte.
   if (pastOkGet(l.id)) return Promise.resolve({});
   return new Promise((resolve) => {
@@ -1013,12 +1014,27 @@ export function askPastList(l) {
       <p class="muted">Elle n’a pas été clôturée. Où ajouter ?</p>
       <button class="btn full" data-r="new">Clôturer et utiliser une nouvelle liste</button>
       <p class="muted small">Les articles non achetés passent dans la nouvelle liste.</p>
+      <button class="btn sec2 full" data-r="keep">Nouvelle liste, sans clôturer l’ancienne</button>
+      <p class="muted small">L’ancienne reste ouverte pour finir ses achats.</p>
       <button class="btn sec2 full" data-r="old">Continuer sur l’ancienne liste</button>
       <p class="muted small">Ce choix est retenu pour cette liste : vous pourrez la clôturer plus tard depuis l’Accueil.</p>`);
     s.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-r]');
       if (!b) return;
       if (b.dataset.r === 'old') { pastOkSet(l.id); closeSheet(); resolve({}); return; }
+      if (b.dataset.r === 'keep') {
+        const pv = await attempt(() => get(hp('/lists/new')));
+        // Date proposee, sauf si elle tombe apres le repas : alors aujourd'hui.
+        const d = pv && (!date || pv.date <= date ? pv.date : localDay());
+        const n = pv && await attempt(() => post(hp('/lists'), { date: d, recurring: true, backlogItemIds: [] }));
+        closeSheet();
+        if (!n) { resolve(null); return; }
+        pastOkSet(l.id);
+        summary = null;
+        toast(`Liste du ${fmtDate(d, { day: 'numeric', month: 'long' })} créée · l’ancienne reste ouverte`);
+        resolve({ list_id: n.id });
+        return;
+      }
       const r = await attempt(() => post(hp(`/lists/${l.id}/close`), { fates: {} }));
       closeSheet();
       if (!r) { resolve(null); return; }
